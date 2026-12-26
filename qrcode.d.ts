@@ -13,6 +13,7 @@ declare module "qrcode" {
   type PNGOptions = QRCodeOptions & { type: "png" };
 
   const QRCode: {
+    create(text: string, options: QRCodeOptions): { modules: { size: number; get(row: number, col: number): number; isReserved(row: number, col: number): boolean } };
     toString(text: string, options: SVGOptions): Promise<string>;
     toBuffer(text: string, options: PNGOptions): Promise<Buffer>;
   };

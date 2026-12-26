@@ -199,7 +199,7 @@ const nextConfig = {
             // frame-src: Lemon Squeezy checkout overlay iframe'i. `store.qrpublish.com`
             // LS custom store domainidir; `'self'` subdomain'i kapsamadigi icin acikca
             // eklenir. `*.lemonsqueezy.com` overlay/hosted checkout fallback'i icin.
-            value: "default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline'; frame-src https://www.google.com https://*.lemonsqueezy.com https://store.qrpublish.com; connect-src 'self' https:;",
+            value: "default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline'; frame-src https://www.google.com https://*.lemonsqueezy.com https://store.qrpublish.com; connect-src 'self' https: wss://*.supabase.co;",
           },
         ],
       },

@@ -1,0 +1,169 @@
+"use client";
+import { useState } from "react";
+import { Clock3, ArrowRight, ReceiptText } from "lucide-react";
+import type { MenuOrder } from "@/lib/menu";
+import { money, payments, states } from "@/lib/restaurant";
+
+const columns = [
+  ["new", "Yeni", "Hazırlamaya başla", "preparing"],
+  ["preparing", "Hazırlanıyor", "Teslim edildi", "done"],
+  ["done", "Ödeme bekliyor", "", ""],
+] as const;
+export function Queue({
+  orders,
+  now,
+  change,
+  busy,
+}: {
+  orders: MenuOrder[];
+  now: Date;
+  change: (o: MenuOrder, action: string) => void;
+  busy: boolean;
+}) {
+  const [history, setHistory] = useState(false);
+  const open = orders.filter((o) => o.status !== "cancelled" && !o.paidAt);
+  const historyRows = orders.filter((o) => o.paidAt || o.status === "cancelled").slice(0, 40);
+  return (
+    <>
+      <div className="cafe-switch">
+        <button aria-pressed={!history} onClick={() => setHistory(false)}>
+          Açık siparişler · {open.length}
+        </button>
+        <button aria-pressed={history} onClick={() => setHistory(true)}>
+          Son kapananlar
+        </button>
+      </div>
+      {history ? (
+        <section className="cafe-box">
+          {!historyRows.length && <p>Henüz kapanan sipariş yok.</p>}
+          {historyRows.map((o) => (
+            <details key={o.id} className="cafe-history">
+              <summary>
+                Masa {o.tableNo} ·{" "}
+                {new Date(o.createdAt).toLocaleString("tr-TR", {
+                  timeZone: "Europe/Istanbul",
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}{" "}
+                · {o.paymentMethod ? payments[o.paymentMethod] : states[o.status]} ·{" "}
+                {money(o.subtotal, o.currency)}
+              </summary>
+              {o.items.map((i) => (
+                <p key={i.id}>
+                  {i.qty} × {i.name}
+                </p>
+              ))}
+            </details>
+          ))}
+        </section>
+      ) : (
+        <div className="cafe-board">
+          {columns.map(([key, title, cta, action]) => {
+            const rows = open
+              .filter((o) => o.status === key)
+              .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+            return (
+              <section key={key} className={"board-col col-" + key}>
+                <h2>
+                  <i />
+                  {title}
+                  <em>{rows.length}</em>
+                </h2>
+                {!rows.length && (
+                  <div className="board-empty">
+                    <ReceiptText size={22} />
+                    <span>
+                      {key === "new"
+                        ? "Yeni siparişler burada görünür."
+                        : key === "preparing"
+                          ? "Hazırlanan sipariş yok."
+                          : "Tüm hesaplar kapalı."}
+                    </span>
+                  </div>
+                )}
+                {rows.map((o) => {
+                  const minutes = Math.max(0, Math.floor((+now - Date.parse(o.createdAt)) / 60000));
+                  return (
+                    <article className="ticket" key={o.id}>
+                      <header>
+                        <h3>Masa {o.tableNo}</h3>
+                        <span className={minutes >= 15 ? "late" : ""}>
+                          <Clock3 size={14} />
+                          {minutes ? minutes + " dk" : "Şimdi"}
+                        </span>
+                      </header>
+                      <small>
+                        #{o.id.slice(0, 6).toUpperCase()} ·{" "}
+                        {new Date(o.createdAt).toLocaleTimeString("tr-TR", {
+                          timeZone: "Europe/Istanbul",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </small>
+                      <div className="ticket-lines">
+                        {o.items.map((i) => (
+                          <div key={i.id}>
+                            <b>{i.qty}×</b>
+                            <span>{i.name}</span>
+                            <span>{money(i.lineTotal, o.currency)}</span>
+                          </div>
+                        ))}
+                      </div>
+                      {o.note && <p className="ticket-note">{o.note}</p>}
+                      <div className="ticket-total">
+                        Toplam <strong>{money(o.subtotal, o.currency)}</strong>
+                      </div>
+                      {action ? (
+                        <button disabled={busy} className="cafe-btn dark" onClick={() => change(o, action)}>
+                          {cta}
+                          <ArrowRight size={16} />
+                        </button>
+                      ) : (
+                        <div className="ticket-payment">
+                          <small>Kasada alınan ödemeyi kaydet</small>
+                          {Object.entries(payments).map(([method, label]) => (
+                            <button
+                              disabled={busy}
+                              key={method}
+                              className="cafe-btn"
+                              onClick={() => {
+                                if (
+                                  confirm(
+                                    "Masa " +
+                                      o.tableNo +
+                                      " · " +
+                                      money(o.subtotal, o.currency) +
+                                      " " +
+                                      label.toLowerCase() +
+                                      " olarak alındı mı?",
+                                  )
+                                )
+                                  change(o, method);
+                              }}
+                            >
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <button
+                        disabled={busy}
+                        className="ticket-cancel"
+                        onClick={() => {
+                          if (confirm("Masa " + o.tableNo + " siparişi iptal edilsin mi?"))
+                            change(o, "cancelled");
+                        }}
+                      >
+                        İptal et
+                      </button>
+                    </article>
+                  );
+                })}
+              </section>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}

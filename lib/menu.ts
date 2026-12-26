@@ -5,6 +5,7 @@ export type MenuItem = {
   price?: string;
   image?: string;
   discountIds?: string[];
+  soldOut?: boolean;
   calories?: string;
   protein?: string;
   carbs?: string;
@@ -86,6 +87,8 @@ export type MenuOrder = {
   items: MenuOrderItem[];
   note?: string;
   subtotal: number;
+  paymentMethod?: 'cash' | 'card' | 'transfer' | null;
+  paidAt?: string | null;
   currency: string;
   status: "new" | "preparing" | "done" | "cancelled";
   createdAt: string;
@@ -93,6 +96,7 @@ export type MenuOrder = {
 };
 
 export type MenuData = {
+  presentation?: "sheet";
   kind?: "menu";
   restaurantName: string;
   subtitle?: string;
