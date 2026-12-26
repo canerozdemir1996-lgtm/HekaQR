@@ -1,0 +1,43 @@
+name: QR Publish schema preflight
+on:
+  push:
+    branches: [release/qrpublish-schema-check]
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'canerozdemir1996-lgtm/HekaQR' && github.actor == 'ErhanAlgl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify live project and schema metadata only
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        shell: python
+        run: |
+          import os, urllib.parse, subprocess, pathlib, re
+          ref = 'lrgncouokprtuvkvthzs'
+          u = urllib.parse.urlsplit(os.environ.pop("DATABASE_URL"))
+          user = urllib.parse.unquote(u.username or "")
+          host = u.hostname or ""
+          if not (host == f"db.{ref}.supabase.co" or (host.endswith(".pooler.supabase.com") and user == "postgres." + ref)):
+              raise SystemExit("Database does not match the live QR Publish project")
+          env = dict(PATH=os.environ['PATH'], PGHOST=host, PGPORT=str(u.port or 5432),
+                     PGUSER=user, PGPASSWORD=urllib.parse.unquote(u.password or ""),
+                     PGDATABASE="postgres", PGSSLMODE="require", PGCONNECT_TIMEOUT="10",
+                     PGOPTIONS="-c default_transaction_read_only=on -c statement_timeout=12000")
+          sql = pathlib.Path("scripts/check-core-schema.sql").read_text()
+          result = subprocess.run(["psql","-XqAt","-v","ON_ERROR_STOP=1"],env=env,input=sql,text=True,capture_output=True)
+          if result.returncode:
+              msg = result.stderr.lower()
+              for phrase in ["authentication failed", "connection refused", "timeout", "could not translate host", "does not exist", "permission denied", "tenant or user not found"]:
+                  if phrase in msg: raise SystemExit("Check failed: " + phrase)
+              raise SystemExit("Unable to check schema")
+          print("Connected to the intended Supabase database, read-only")
+          for row in result.stdout.splitlines():
+              if re.fullmatch(r'(missing column|missing function|unexpected read grant|row security disabled)\|[a-z0-9_.,()]+',row):
+                  print(row)
+          if result.stdout.strip(): raise SystemExit("Schema changes required")
