@@ -161,6 +161,8 @@ function DashboardRealtimeBridge() {
   useEffect(() => {
     if (status !== "authenticated" || !session?.user?.id || !pathname?.startsWith("/dashboard")) return;
 
+    // The restaurant panel subscribes directly to menu-specific refresh signals.
+    if (pathname === "/dashboard/isletme") return;
     const source = new EventSource("/api/v1/realtime", { withCredentials: true });
     const seen = new Set<string>();
     const onChange = (event: MessageEvent<string>) => {

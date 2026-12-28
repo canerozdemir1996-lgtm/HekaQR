@@ -501,7 +501,8 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
       "signed table links bind shop, table and configured range",
       "service state changes, paid tickets are final, report dates are Istanbul-local",
       "a campaign price is enforced by the server and sold out products cannot be ordered",
-      "PostgreSQL migration, two tables, duplicate retries, stale menu, private orders and one-time transfer review"
+      "PostgreSQL migration, two tables, duplicate retries, stale menu, private orders and one-time transfer review",
+      "order notifications only invalidate one panel without carrying order or customer data"
     ]
   },
   {

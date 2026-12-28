@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authRequest, sbAdmin } from "@/lib/server/api-helpers";
+import { orderTopic } from "@/lib/server/order-signal";
 import { tableCode } from "@/lib/server/table-code";
 import { getPublicAppOrigin } from "@/lib/publicOrigin";
 import { range, report, toOrder, type OrderRow } from "@/lib/restaurant";
@@ -68,7 +69,7 @@ export async function GET(req: NextRequest) {
       "&seat=" +
       tableCode(data.id, i + 1),
   );
-  return json({ shop: { ...data, dynamic_content: { ...menu, orders: undefined }, links } });
+  return json({ shop: { ...data, dynamic_content: { ...menu, orders: undefined }, links, orderTopic: orderTopic(auth.userId, data.id) } });
 }
 export async function PUT(req: NextRequest) {
   const auth = await authRequest(req);

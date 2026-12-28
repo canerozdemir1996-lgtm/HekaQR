@@ -1,8 +1,5 @@
 ﻿import { updateMenuSnapshot } from "@/lib/services/menuSnapshotService";
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
-import { createClient } from "@supabase/supabase-js";
-import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { logAuditEvent } from "@/lib/middleware/auditLog";
 import { createQrCodeSchema, isProductIntegration } from "@/lib/schemas/validationSchemas";
 import { verifyImportDispatchToken } from "@/lib/server/import-dispatch-auth";
@@ -10,7 +7,7 @@ import { validateRequestBody } from "@/lib/middleware/validation";
 import { checkRateLimit, RATE_LIMITS, tooManyRequestsResponse } from "@/lib/rateLimit";
 import { menuSchema } from "@/lib/schemas/menu";
 import { webAddress } from "@/lib/instant-code";
-import { isSchemaCompatError, safeDbErrorMessage } from "@/lib/server/api-helpers";
+import { authRequest, sbAdmin, isSchemaCompatError, safeDbErrorMessage } from "@/lib/server/api-helpers";
 import { getVisibleQrTemplate, resolveQrTemplateId } from "@/lib/qr-templates";
 import { buildApiQrPngUrl } from "@/lib/utils/urlBuilder";
 import { loadScanCountMap as loadQrScanCountMap } from "@/lib/server/scanCounts";
@@ -29,42 +26,6 @@ async function apiKeyQuotaResponse(auth: { userId: string; role?: string }) {
     const e = error as Error & { code?: string; planInfo?: unknown };
     return NextResponse.json({ error: e.message, code: e.code ?? "API_ACCESS_DENIED", plan_info: e.planInfo ?? null }, { status: 402 });
   }
-}
-
-function sbAdmin() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
-  );
-}
-
-function sha256Hex(s: string) {
-  return crypto.createHash("sha256").update(s).digest("hex");
-}
-
-async function authApiKey(req: NextRequest): Promise<{ userId: string; role: "api" } | null> {
-  const key = req.headers.get("x-api-key") ?? req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
-  if (!key) return null;
-  const hash = sha256Hex(key);
-  const sb = sbAdmin();
-  const { data, error } = await sb
-    .from("api_keys")
-    .select("user_id, revoked_at")
-    .eq("key_hash", hash)
-    .maybeSingle();
-  if (error || !data || data.revoked_at) return null;
-  void sb.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("key_hash", hash);
-  return { userId: data.user_id as string, role: "api" };
-}
-
-async function authRequest(req: NextRequest): Promise<{ userId: string; role?: "api" } | null> {
-  const apiAuth = await authApiKey(req);
-  if (apiAuth) return apiAuth;
-
-  const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  return user ? { userId: user.id } : null;
 }
 
 const ORG_ROLE_RANK: Record<string, number> = {

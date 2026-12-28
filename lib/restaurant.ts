@@ -8,6 +8,7 @@ export type Shop = {
   updated_at: string;
   dynamic_content: MenuData;
   links: string[];
+  orderTopic?: string;
 };
 export type ScanDay = { day: string; scans: number };
 export const payments = { cash: "Nakit", card: "Kart", transfer: "Havale" };

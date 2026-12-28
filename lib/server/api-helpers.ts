@@ -27,15 +27,25 @@ export async function authRequest(req: NextRequest): Promise<{ userId: string; r
   const key = req.headers.get("x-api-key") ?? req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (key) {
     const sb = sbAdmin();
+    const hash = sha256Hex(key);
     const { data, error } = await sb
       .from("api_keys")
       .select("user_id, revoked_at")
-      .eq("key_hash", sha256Hex(key))
+      .eq("key_hash", hash)
       .maybeSingle();
 
     if (!error && data && !data.revoked_at) {
-      // last_used_at güncellemesi response'u bloklamaya değmez — best-effort.
-      void sb.from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("key_hash", sha256Hex(key));
+      // PostgREST builders are lazy. Await the write, without making a usage-log
+      // failure invalidate an already authenticated key.
+      try {
+        const usage = await sb.from("api_keys")
+          .update({ last_used_at: new Date().toISOString() })
+          .eq("key_hash", hash)
+          .is("revoked_at", null);
+        if (usage.error) console.warn("[api-keys] usage timestamp unavailable");
+      } catch {
+        console.warn("[api-keys] usage timestamp unavailable");
+      }
       return { userId: data.user_id as string, role: "api" };
     }
   }

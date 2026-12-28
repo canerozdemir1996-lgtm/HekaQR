@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { after } from "next/server";
+import { notifyOrderPanel } from "@/lib/server/order-signal";
 import { verifiedTable } from "@/lib/server/table-code";
 import { toOrder, transition, type OrderRow } from "@/lib/restaurant";
 import { buildOrderItems } from "@/lib/menu-pricing";
@@ -156,6 +157,7 @@ export async function POST(req: NextRequest) {
   if (data.duplicate) return json({ order });
   after(async () => {
     const notifications = await Promise.allSettled([
+      notifyOrderPanel(row.user_id, row.id),
       notifyOwnerOfSubmission(sb, row.user_id, {
         kind: "menu_order",
         qrTitle: row.title,
@@ -218,5 +220,7 @@ export async function PATCH(req: NextRequest) {
     .select("id")
     .maybeSingle();
   if (result.error) return offline();
-  return result.data ? json({ ok: true }) : json({ error: "Bu sipariş zaten güncellendi." }, 409);
+  if (!result.data) return json({ error: "Bu sipariş zaten güncellendi." }, 409);
+  after(() => notifyOrderPanel(auth.userId, current.data.qr_id));
+  return json({ ok: true });
 }

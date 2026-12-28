@@ -22,6 +22,7 @@ import { menuForGuest } from "@/lib/menu-pricing";
 import MenuSheet from "@/components/MenuSheet";
 import { MenuOrderWidget } from "@/app/menu/[slug]/MenuOrderWidget";
 import QrEditor from "@/components/dashboard/QrEditor";
+import { getSupabase, hasSupabaseBrowserEnv } from "@/lib/supabase";
 import { signOutAndRedirect } from "@/lib/auth-client";
 import { Queue, Tables, Campaigns, Reports } from "./Sections";
 import TransferPanel from "./TransferPanel";
@@ -54,6 +55,7 @@ export default function Pilot({
   const [orders, setOrders] = useState<MenuOrder[]>([]);
   const [tab, setTab] = useState(sections.some((s) => s[0] === initialTab) ? initialTab : "orders");
   const [error, setError] = useState("");
+  const [live, setLive] = useState(false);
   const [sync, setSync] = useState("Bağlanıyor");
   const [notice, setNotice] = useState("");
   const [sound, setSound] = useState(false);
@@ -87,6 +89,24 @@ export default function Pilot({
     void load();
   }, [load]);
   const shopId = shop?.id;
+  const topic = shop?.orderTopic;
+  useEffect(() => {
+    if (demo || table || !topic || !hasSupabaseBrowserEnv()) return;
+    const client = getSupabase();
+    let active = true;
+    const channel = client.channel(topic)
+      .on("broadcast", { event: "refresh" }, () => {
+        if (active) window.dispatchEvent(new CustomEvent("qrpublish:dashboard-change", { detail: { entity: "order" } }));
+      })
+      .subscribe(status => {
+        if (active) setLive(status === "SUBSCRIBED");
+      });
+    return () => {
+      active = false;
+      setLive(false);
+      void client.removeChannel(channel);
+    };
+  }, [demo, table, topic]);
   const refresh = useCallback(async () => {
     if (!shopId || table) return;
     const version = ++counter.current;
@@ -126,7 +146,7 @@ export default function Pilot({
   useEffect(() => {
     if (!shopId || table) return;
     void refresh();
-    const retry = setInterval(() => void refresh(), demo ? 10000 : 16000);
+    const retry = setInterval(() => void refresh(), demo ? 10000 : live ? 16000 : 4000);
     const event = (e: Event) => {
       const entity = (e as CustomEvent).detail?.entity;
       if (!entity || entity === "order") void refresh();
@@ -144,7 +164,7 @@ export default function Pilot({
       window.removeEventListener("online", visible);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [demo, refresh, shopId, table]);
+  }, [demo, live, refresh, shopId, table]);
   useEffect(
     () => () => {
       void audio.current?.close();
@@ -322,7 +342,7 @@ export default function Pilot({
             </button>
             <button className="cafe-btn" onClick={refresh} title="Listeyi yenile">
               <RefreshCw size={15} />
-              {sync}
+              {sync === "Güncel" && !demo ? (live ? "Canlı" : "Otomatik yenileme") : sync}
             </button>
           </div>
         </header>

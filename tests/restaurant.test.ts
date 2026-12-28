@@ -6,6 +6,7 @@ import { range, report, transition } from "../lib/restaurant";
 import type { MenuOrder, MenuData } from "../lib/menu";
 import { menuPrice, buildOrderItems } from "../lib/menu-pricing";
 import { menuSchema } from "../lib/schemas/menu";
+import { orderTopic, notifyOrderPanel } from "../lib/server/order-signal";
 import { tableCode, verifiedTable } from "../lib/server/table-code";
 
 const owner = "b6000000-1234-4144-b123-000000000002";
@@ -151,5 +152,38 @@ test("PostgreSQL migration, two tables, duplicate retries, stale menu, private o
     assert.equal(await run("current_plan from user_settings"), "starter");
   } finally {
     await db.close();
+  }
+});
+
+test("order notifications only invalidate one panel without carrying order or customer data", async () => {
+  const prev = { ...process.env };
+  const original = global.fetch;
+  try {
+    process.env.MENU_TABLE_SECRET = "local-unittest-only";
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://pilot.invalid";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "public-test-key";
+    const topic = orderTopic(owner, shop);
+    assert.notEqual(topic, orderTopic(shop, shop));
+    assert.notEqual(topic, orderTopic(owner, owner));
+    assert.equal(topic.includes(shop), false);
+    assert.equal(topic.includes(owner), false);
+    let request: Request | undefined;
+    global.fetch = async (input, init) => {
+      request = new Request(input, init);
+      return new Response(null, { status: 202 });
+    };
+    await notifyOrderPanel(owner, shop);
+    assert.ok(request);
+    assert.equal(request.url, "https://pilot.invalid/realtime/v1/api/broadcast");
+    assert.equal(request.headers.get("apikey"), "public-test-key");
+    assert.deepEqual(await request.json(), {
+      messages: [{ topic, event: "refresh", payload: {}, private: false }],
+    });
+  } finally {
+    global.fetch = original;
+    for (const name of ["MENU_TABLE_SECRET", "NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]) {
+      if (prev[name] === undefined) delete process.env[name];
+      else process.env[name] = prev[name];
+    }
   }
 });

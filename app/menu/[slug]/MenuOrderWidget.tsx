@@ -145,6 +145,7 @@ export function MenuOrderWidget({
 
   const subtotal = cart.reduce((sum, item) => sum + Math.round(priceNumber(item.price) * 100) * item.qty, 0) / 100;
   const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
+  const showMessage = message && (message !== text.receivedForTable(tableNo) || myOrders[0]?.status === "new");
   const activeOrderCount = myOrders.filter(order => order.status !== "done" && order.status !== "cancelled").length;
 
   const changeQty = (itemId: string, delta: number) => {
@@ -285,7 +286,7 @@ export function MenuOrderWidget({
               ))}
             </div>
 
-            {message && <p role="status" className="mt-3 rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700">{message}</p>}
+            {showMessage && <p role="status" className="mt-3 rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700">{message}</p>}
 
             <button
               type="button"
