@@ -6,11 +6,19 @@ const checks = [
   ["Non-interactive ESLint", ["run", "lint"]],
   ["TypeScript", ["run", "typecheck"]],
   ["Unit ve integration", ["test"]],
+  ["Ödeme simülasyonu", ["run", "test:billing"]],
+  ["Masadan sipariş kontrolü", ["run", "test:restaurant"]],
   ["Production build", ["run", "build"]],
 ];
 
 if (process.env.RELEASE_E2E === "1") {
-  checks.splice(3, 0, ["Kritik Playwright E2E", ["run", "test:e2e:critical"]]);
+  const required = ["E2E_USER_EMAIL", "E2E_USER_PASSWORD", "E2E_PUBLIC_QR_SLUG"];
+  const missing = required.filter((key) => !process.env[key]?.trim());
+  if (missing.length) {
+    process.stderr.write("Kritik tarayıcı testleri için eksik ayar " + missing.join(", ") + "\n");
+    process.exit(1);
+  }
+  checks.splice(5, 0, ["Kritik Playwright E2E", ["run", "test:e2e:critical"]]);
 }
 
 for (const [label, args] of checks) {

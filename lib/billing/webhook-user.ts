@@ -9,8 +9,8 @@ export function selectWebhookUserId(input: {
   existingUserId?: string | null;
   emailUserId?: string | null;
 }) {
-  return input.customUserId?.trim()
-    || input.existingUserId?.trim()
+  return input.existingUserId?.trim()
+    || input.customUserId?.trim()
     || input.emailUserId?.trim()
     || null;
 }

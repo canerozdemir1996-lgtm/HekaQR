@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft, Building2, Users, Mail, Settings, Loader2,
   Plus, Trash2, X, Check, AlertCircle,
@@ -84,8 +84,8 @@ function RoleBadge({ role }: { role: string }) {
   );
 }
 
-export default function OrgDetailPage({ params }: { params: { id: string } }) {
-  const { id } = params;
+export default function OrgDetailPage() {
+  const { id } = useParams<{ id: string }>();
   const router = useRouter();
 
   const [org, setOrg] = useState<Organization | null>(null);

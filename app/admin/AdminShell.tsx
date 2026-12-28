@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { href: "/admin/messages", label: "Mesajlar", icon: Mail },
   { href: "/admin/sms", label: "SMS Gönder", icon: MessageSquareText, ownerOnly: true },
   { href: "/admin/pricing", label: "Fiyatlandırma", icon: BadgeDollarSign },
+  { href: "/admin/havaleler", label: "Havale onayları", icon: BadgeDollarSign, ownerOnly: true },
   { href: "/admin/billing", label: "Billing Health", icon: HeartPulse },
   { href: "/admin/tests", label: "Testler", icon: FlaskConical },
   // Owner-only — listede koşullu eklenir, admin rolüne hiç gösterilmez.

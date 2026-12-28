@@ -58,7 +58,7 @@ async function summarizeBatch(batchId: string, userId: string, retryRunId?: stri
   return { batch, remaining: progress.remaining, retryable_failed: progress.retryableFailed };
 }
 
-export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await routeParams(context);

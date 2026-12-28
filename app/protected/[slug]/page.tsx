@@ -23,7 +23,7 @@ export default function ProtectedQrPage() {
       });
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.error || "Şifre doğrulanamadı.");
-      window.location.href = `/q/${slug}`;
+      window.location.href = "/q/"+encodeURIComponent(String(slug))+window.location.search;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Şifre doğrulanamadı.");
       setLoading(false);

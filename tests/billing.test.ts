@@ -162,12 +162,12 @@ test("resolveCheckoutPlanKey: downgrading from pro to starter is detected the sa
   process.env.LEMONSQUEEZY_PRO_YEARLY_VARIANT_ID = previousEnv.pro;
 });
 
-test("resolveCheckoutPlanKey: an explicit plan key from custom_data always wins over the variant id", () => {
+test("resolveCheckoutPlanKey: rejects unknown variants despite custom_data", () => {
   const result = resolveCheckoutPlanKey({ explicitPlanKey: "pro_monthly", variantId: "999", existingPlanKey: "starter_monthly" });
-  assert.equal(result, "pro_monthly");
+  assert.equal(result, null);
 });
 
-test("resolveCheckoutPlanKey: falls back to the existing plan key when the variant id can't be resolved", () => {
+test("resolveCheckoutPlanKey: unknown variants cannot silently extend the existing plan", () => {
   const result = resolveCheckoutPlanKey({ variantId: "unknown-variant", existingPlanKey: "starter_monthly" });
-  assert.equal(result, "starter_monthly");
+  assert.equal(result, null);
 });

@@ -7,6 +7,6 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function InvitePage({ params }: { params: { token: string } }) {
-  return <InviteAcceptanceClient token={params.token} />;
+export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
+  return <InviteAcceptanceClient token={(await params).token} />;
 }

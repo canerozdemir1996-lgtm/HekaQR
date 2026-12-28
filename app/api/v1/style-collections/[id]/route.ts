@@ -3,7 +3,7 @@ import { authRequest, routeParams, sbAdmin } from "@/lib/server/api-helpers";
 
 export const dynamic = "force-dynamic";
 
-export async function PUT(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function PUT(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
   const { id } = await routeParams(context);
@@ -23,7 +23,7 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   return NextResponse.json({ collection: data });
 }
 
-export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
   const { id } = await routeParams(context);

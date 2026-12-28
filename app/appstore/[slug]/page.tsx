@@ -14,7 +14,7 @@ function detectStore(userAgent: string) {
   return "desktop";
 }
 
-export default async function AppStoreQrPage({ params }: { params: Promise<{ slug: string }> | { slug: string } }) {
+export default async function AppStoreQrPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await Promise.resolve(params);
   const sb = sbAdmin();
   const { data } = await sb
@@ -49,7 +49,7 @@ export default async function AppStoreQrPage({ params }: { params: Promise<{ slu
     );
   }
 
-  const ua = headers().get("user-agent") ?? "";
+  const ua = (await headers()).get("user-agent") ?? "";
   const store = detectStore(ua);
   if (store === "ios" && appStoreUrl) redirect(appStoreUrl);
   if (store === "android" && googlePlayUrl) redirect(googlePlayUrl);

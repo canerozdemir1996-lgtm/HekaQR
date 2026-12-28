@@ -4,45 +4,38 @@ const nextConfig = {
   // bu sayede çalışan `next start` build sürerken yarım/değişen dosya okumaz
   // (zero-downtime deploy). Çalışan process her zaman varsayılan ".next"i kullanır.
   distDir: process.env.NEXT_DIST_DIR || ".next",
-  devIndicators: {
-    buildActivity: false,
-  },
-  // instrumentation.ts (Sentry server/edge init + onRequestError) Next 14'te
-  // bu flag olmadan hiç çalıştırılmaz.
-  experimental: {
-    instrumentationHook: true,
-    // geoip-lite, data dosyalarını kendi dizininden okur — webpack bundle'a
-    // dahil edilemez, server tarafında native require olarak bırakılmalı.
-    serverComponentsExternalPackages: ["geoip-lite", "@playwright/test", "playwright", "playwright-core"],
-    // Admin test çalıştırıcısının production/standalone paketinde kaynak testleri
-    // ve CLI çalışma zamanlarını bulabilmesi için route'a açıkça dahil edilir.
-    outputFileTracingIncludes: {
-      "/api/admin/tests": [
-        "./tests/e2e/**/*",
-        "./.test-bundles/**/*",
-        "./playwright.config.ts",
-        "./scripts/admin-e2e-smoke.mjs",
-        "./node_modules/@playwright/test/**/*",
-        "./node_modules/playwright/**/*",
-        "./node_modules/playwright-core/**/*",
-      ],
-    },
+  devIndicators: false,
+  poweredByHeader: false,
+  serverExternalPackages: ["geoip-lite", "@playwright/test", "playwright", "playwright-core"],
+  // Admin test çalıştırıcısının production/standalone paketinde kaynak testleri
+  // ve CLI çalışma zamanlarını bulabilmesi için route'a açıkça dahil edilir.
+  outputFileTracingIncludes: {
+    "/api/admin/tests": [
+      "./tests/e2e/**/*",
+      "./.test-bundles/**/*",
+      "./playwright.config.ts",
+      "./scripts/admin-e2e-smoke.mjs",
+      "./node_modules/@playwright/test/**/*",
+      "./node_modules/playwright/**/*",
+      "./node_modules/playwright-core/**/*",
+    ],
   },
   images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "**" },
-    ],
+    unoptimized: true,
   },
   async rewrites() {
     return [
       {
-        source: '/api/v1/qrcodes/render/:slug.:format',
-        destination: '/api/v1/qrcodes/render?slug=:slug&format=:format',
+        source: "/api/v1/qrcodes/render/:slug.:format",
+        destination: "/api/v1/qrcodes/render?slug=:slug&format=:format",
       },
     ];
   },
   async redirects() {
     return [
+      { source: "/pricing/enterprise", destination: "/pricing", permanent: false },
+      { source: "/chrome-extension", destination: "/", permanent: false },
+      { source: "/dashboard/vcard-builder", destination: "/dashboard/qrcodes/new", permanent: false },
       {
         source: "/:path*",
         has: [{ type: "header", key: "x-forwarded-proto", value: "http" }],
@@ -199,7 +192,8 @@ const nextConfig = {
             // frame-src: Lemon Squeezy checkout overlay iframe'i. `store.qrpublish.com`
             // LS custom store domainidir; `'self'` subdomain'i kapsamadigi icin acikca
             // eklenir. `*.lemonsqueezy.com` overlay/hosted checkout fallback'i icin.
-            value: "default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline'; frame-src https://www.google.com https://*.lemonsqueezy.com https://store.qrpublish.com; connect-src 'self' https: wss://*.supabase.co;",
+            value:
+              "default-src 'self'; img-src 'self' data: https:; script-src 'self' 'unsafe-inline' https:; style-src 'self' 'unsafe-inline'; frame-src https://www.google.com https://*.lemonsqueezy.com https://store.qrpublish.com; connect-src 'self' https: wss://*.supabase.co;",
           },
         ],
       },

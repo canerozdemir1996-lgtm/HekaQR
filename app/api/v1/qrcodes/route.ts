@@ -1,13 +1,15 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+﻿import { updateMenuSnapshot } from "@/lib/services/menuSnapshotService";
+import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { logAuditEvent } from "@/lib/middleware/auditLog";
-import { createQrCodeSchema } from "@/lib/schemas/validationSchemas";
+import { createQrCodeSchema, isProductIntegration } from "@/lib/schemas/validationSchemas";
 import { verifyImportDispatchToken } from "@/lib/server/import-dispatch-auth";
 import { validateRequestBody } from "@/lib/middleware/validation";
 import { checkRateLimit, RATE_LIMITS, tooManyRequestsResponse } from "@/lib/rateLimit";
-import { couponValidUntilToIso, normalizeCouponCode } from "@/lib/coupons";
+import { menuSchema } from "@/lib/schemas/menu";
+import { webAddress } from "@/lib/instant-code";
 import { isSchemaCompatError, safeDbErrorMessage } from "@/lib/server/api-helpers";
 import { getVisibleQrTemplate, resolveQrTemplateId } from "@/lib/qr-templates";
 import { buildApiQrPngUrl } from "@/lib/utils/urlBuilder";
@@ -95,64 +97,6 @@ async function getOrgRole(sb: ReturnType<typeof sbAdmin>, userId: string, orgId:
   return data.role as string;
 }
 
-async function syncCouponCampaign(
-  sb: ReturnType<typeof sbAdmin>,
-  qr: { id: string; title: string; user_id: string },
-  dynamicContent: Record<string, any> | null | undefined,
-) {
-  const content = dynamicContent ?? {};
-  const code = normalizeCouponCode(String(content.code ?? ""));
-  const discount = String(content.discount ?? "").trim();
-  if (!code || !discount) return;
-
-  const theme = content.theme && typeof content.theme === "object" && !Array.isArray(content.theme)
-    ? content.theme
-    : {};
-  const validOrderRefs = Array.isArray(content.validOrderRefs)
-    ? Array.from(new Set(content.validOrderRefs
-        .map((ref: unknown) => normalizeCouponCode(String(ref ?? "")))
-        .filter((ref: string) => ref.length > 0)))
-    : [];
-
-  const campaignRow = {
-    qr_id: qr.id,
-    user_id: qr.user_id,
-    title: qr.title,
-    discount,
-    description: typeof content.description === "string" && content.description.trim() ? content.description.trim() : null,
-    valid_until: couponValidUntilToIso(content.validUntil),
-    updated_at: new Date().toISOString(),
-  };
-
-  const { data: campaign, error } = await sb
-    .from("coupon_campaigns")
-    .upsert(campaignRow, { onConflict: "qr_id" })
-    .select("id")
-    .single();
-
-  if (error) {
-    if (!isSchemaCompatError(error)) console.error("[qrcodes.POST] coupon campaign sync failed", error);
-    return;
-  }
-
-  // Tema + gate kolonları migration sonrası gelir; yoksa guard ile atla.
-  const { error: themeError } = await sb
-    .from("coupon_campaigns")
-    .update({ theme, valid_order_refs: validOrderRefs })
-    .eq("id", campaign.id);
-  if (themeError && !isSchemaCompatError(themeError)) {
-    console.error("[qrcodes.POST] coupon theme sync failed", themeError);
-  }
-
-  const { error: codeError } = await sb
-    .from("coupon_codes")
-    .upsert({ campaign_id: campaign.id, code, status: "active" }, { onConflict: "campaign_id,code", ignoreDuplicates: true });
-
-  if (codeError && !isSchemaCompatError(codeError)) {
-    console.error("[qrcodes.POST] coupon code sync failed", codeError);
-  }
-}
-
 type QrListRow = {
   id: string;
   title: string;
@@ -167,7 +111,7 @@ type QrListRow = {
   organization_id?: string | null;
   user_id?: string | null;
   tags?: string[] | null;
-  dynamic_content?: Record<string, unknown> | null;
+  kind?: string | null;
 };
 
 function withApiUrls<T extends { id: string; updated_at?: string | null }>(req: NextRequest, row: T) {
@@ -196,7 +140,7 @@ export async function GET(req: NextRequest) {
       : query.eq("user_id", auth.userId)
   );
 
-  const fullColumns = "id,title,short_slug,qr_type,is_active,scan_count,created_at,updated_at,style_id,folder_id,organization_id,user_id,tags,dynamic_content";
+  const fullColumns = "id,title,short_slug,qr_type,is_active,scan_count,created_at,updated_at,style_id,folder_id,organization_id,user_id,tags,kind:dynamic_content->>kind";
   const minimalColumns = "id,title,short_slug,qr_type,is_active,scan_count,created_at,style_id,user_id";
   let { data, error, count } = await applyOwnership(
     sb
@@ -212,6 +156,7 @@ export async function GET(req: NextRequest) {
       sb
         .from("qr_codes")
         .select(minimalColumns, { count: "exact" })
+        .is("deleted_at", null)
         .order("created_at", { ascending: false })
         .range(offset, offset + limit - 1),
     ) as { data: QrListRow[] | null; error: { message: string; code?: string } | null; count: number | null };
@@ -224,12 +169,12 @@ export async function GET(req: NextRequest) {
   const qrIds = (data ?? []).map((row) => row.id);
   const scanCountMap = await loadQrScanCountMap(sb, qrIds).catch(() => null);
   const qrcodes = (data ?? []).map(row => {
-    const content = row.dynamic_content as { kind?: string } | null;
+    const { kind, ...summary } = row;
     return withApiUrls(req, {
-      ...row,
+      ...summary,
       template_id: row.style_id ?? null,
       scan_count: scanCountMap?.get(row.id) ?? row.scan_count ?? 0,
-      dynamic_content: content?.kind ? { kind: content.kind } : null,
+      dynamic_content: kind ? { kind } : null,
     });
   });
   const total = count ?? qrcodes.length;
@@ -269,6 +214,20 @@ export async function POST(req: NextRequest) {
   }
   const payload = validation.data;
   const qrMode = payload.qr_mode ?? "dynamic";
+  const kind = payload.dynamic_content?.kind;
+  const productIntegration = isProductIntegration(payload, auth.role === "api" || trustedImportDispatch);
+  if ((!payload.qr_type || payload.qr_type === "url" || payload.qr_type === "product") && webAddress(payload.target_url) !== payload.target_url) {
+    return NextResponse.json({ error: "Geçerli bir HTTP veya HTTPS bağlantısı girin." }, { status: 400 });
+  }
+  if (!productIntegration && (
+    !["url", "menu", "wifi", "email", "phone", "sms", "text", "whatsapp", "location"].includes(payload.qr_type ?? "url")
+    || (kind && kind !== (payload.qr_type ?? "url"))
+  )) {
+    return NextResponse.json({ error: "Bu QR türü artık yeni kayıtlara kapalı." }, { status: 400 });
+  }
+  if (payload.qr_type === "menu" && (payload.is_dynamic === false || !menuSchema.safeParse(payload.dynamic_content).success)) {
+    return NextResponse.json({ error: "Menü içeriği eksik." }, { status: 400 });
+  }
   if (!supportsQrMode(payload.qr_type, qrMode)) {
     return NextResponse.json({ error: "Bu QR türü seçilen oluşturma modunu desteklemiyor." }, { status: 400 });
   }
@@ -299,55 +258,21 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Multi URL: en az 1 link zorunlu — link'siz kayıt /links/[slug] 500'e yol açar
-  const payloadKind = (payload.dynamic_content as { kind?: string; links?: unknown[] } | null);
-  if ((payload.qr_type === "multi" || payloadKind?.kind === "multi")) {
-    const links = Array.isArray(payloadKind?.links) ? payloadKind.links : [];
-    const validLinks = links.filter((l: any) => typeof l?.url === "string" && l.url.trim());
-    if (validLinks.length === 0) {
-      return NextResponse.json({ error: "Multi URL QR en az bir geçerli link gerektiriyor." }, { status: 400 });
-    }
-  }
-
   const sb = sbAdmin();
-  const dynamicKind = (payload.dynamic_content as { kind?: string } | null)?.kind;
-  const isMenuPayload = payload.qr_type === "menu" || dynamicKind === "menu";
-  const isFeedbackPayload = payload.qr_type === "feedback" || dynamicKind === "feedback";
-  const isCouponPayload = payload.qr_type === "coupon" || dynamicKind === "coupon";
-  const isExamPayload = payload.qr_type === "quiz" || dynamicKind === "exam";
-  const smartKind = ["booking", "doc", "appstore"].includes(String(payload.qr_type)) ? payload.qr_type : dynamicKind;
-  const isSmartPayload = ["booking", "doc", "appstore"].includes(String(smartKind));
-  const isVcardPayload = payload.qr_type === "vcard" || payload.qr_type === "multi" || dynamicKind === "multi";
-
-  // ── Plan enforcement (per-type Enterprise sub-limits) ──
-  // No-op for every non-Enterprise plan (limits are -1); reuses the already
-  // fetched planInfo so no extra getUserPlan round-trip.
-  try {
-    const { assertCanCreateMenuQr, assertCanCreateVcardPage } = await import("@/lib/check-plan");
-    if (isMenuPayload && planInfo) {
+  const isMenuPayload = payload.qr_type === "menu";
+  if (isMenuPayload && planInfo) {
+    try {
+      const { assertCanCreateMenuQr } = await import("@/lib/check-plan");
       await assertCanCreateMenuQr(auth.userId, planInfo);
-    } else if (isVcardPayload && planInfo) {
-      await assertCanCreateVcardPage(auth.userId, planInfo);
+    } catch (error) {
+      const e = error as Error & { code?: string };
+      if (e.code !== "MENU_QR_LIMIT_REACHED") return NextResponse.json({ error: "Menü limiti kontrol edilemedi." }, { status: 503 });
+      return NextResponse.json({ error: e.message, code: e.code }, { status: 402 });
     }
-  } catch (e: any) {
-    return NextResponse.json(
-      { error: e.message, code: e.code ?? "PLAN_LIMIT", plan_info: e.planInfo ?? null },
-      { status: 402 },
-    );
   }
-  const dynamicContent = payload.is_dynamic !== false
-    ? (isMenuPayload
-      ? { ...(payload.dynamic_content ?? {}), kind: "menu" }
-      : isFeedbackPayload
-        ? { ...(payload.dynamic_content ?? {}), kind: "feedback" }
-        : isCouponPayload
-          ? { ...(payload.dynamic_content ?? {}), kind: "coupon" }
-          : isExamPayload
-            ? { ...(payload.dynamic_content ?? {}), kind: "exam" }
-            : isSmartPayload
-              ? { ...(payload.dynamic_content ?? {}), kind: smartKind }
-              : (payload.dynamic_content ?? {}))
-    : null;
+  const dynamicContent = isMenuPayload
+    ? { ...payload.dynamic_content, kind: "menu", orders: [] }
+    : productIntegration && payload.is_dynamic !== false ? (payload.dynamic_content ?? {}) : null;
   const organizationId = typeof payload.organization_id === "string" && payload.organization_id
     ? payload.organization_id
     : null;
@@ -422,11 +347,9 @@ export async function POST(req: NextRequest) {
   const { data, error } = await sb.from("qr_codes").insert(row).select().single();
   if (error) {
     void logAuditEvent(sb, { user_id: auth.userId, action: "create", resource: "qr_code", status: "failure", status_code: 400 });
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: error.code === "23505" ? "Bu kısa bağlantı kullanılıyor." : safeDbErrorMessage(error, "qrcodes.create") }, { status: error.code === "23505" ? 409 : 400 });
   }
-  if (data.qr_type === "coupon") {
-    await syncCouponCampaign(sb, data, dynamicContent as Record<string, any> | null | undefined);
-  }
+  if (data.qr_type === "menu") updateMenuSnapshot(data.short_slug);
   void logAuditEvent(sb, { user_id: auth.userId, action: "create", resource: "qr_code", resource_id: data.id, status: "success", status_code: 201, details: { title: data.title, slug: data.short_slug } });
   return NextResponse.json({ qrcode: withApiUrls(req, { ...data, template_id: data.style_id ?? null }) });
 }

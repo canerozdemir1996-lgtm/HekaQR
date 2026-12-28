@@ -1,6 +1,6 @@
 import crypto from "crypto";
 import type { CheckoutPlanKey } from "@/lib/billing/plans";
-import { resolveVariantId } from "@/lib/billing/plans";
+import { findCheckoutPlanKeyByVariantId, resolveVariantId } from "@/lib/billing/plans";
 import { getPublicAppOrigin } from "@/lib/publicOrigin";
 
 export type CheckoutLocale = "tr" | "en";
@@ -40,6 +40,7 @@ type LemonCustomerData = {
 };
 
 export type LemonSubscriptionAttributes = {
+  store_id?: number | string | null;
   customer_id?: number | string | null;
   order_id?: number | string | null;
   product_id?: number | string | null;
@@ -108,9 +109,11 @@ function getLemonWebhookSecret(env: NodeJS.ProcessEnv = process.env) {
   return requireEnvValue("LEMONSQUEEZY_WEBHOOK_SECRET", env);
 }
 
-function getLemonTestMode(env: NodeJS.ProcessEnv = process.env) {
+export function getLemonTestMode(env: NodeJS.ProcessEnv = process.env) {
   return parseBooleanEnv(env.LEMONSQUEEZY_TEST_MODE, env.NODE_ENV !== "production");
 }
+
+export const LEMON_CHECKOUT_END = Date.UTC(2027, 2, 31);
 
 export function isLemonCheckoutConfigured(
   planKey: CheckoutPlanKey,
@@ -118,21 +121,24 @@ export function isLemonCheckoutConfigured(
 ) {
   const baseReady =
     Boolean(env.LEMONSQUEEZY_API_KEY?.trim())
-    && Boolean(env.LEMONSQUEEZY_STORE_ID?.trim())
+    && Boolean(env.LEMONSQUEEZY_WEBHOOK_SECRET?.trim())
+    && /^[1-9]\d*$/.test(env.LEMONSQUEEZY_STORE_ID?.trim() ?? "")
+    && (!getLemonTestMode(env) || (env.NODE_ENV !== "production" && env.VERCEL_ENV !== "production"))
+    && Date.now() < LEMON_CHECKOUT_END
     && Boolean((env.APP_URL ?? env.NEXT_PUBLIC_SITE_URL ?? env.SITE_URL ?? env.PUBLIC_URL ?? env.AUTH_URL ?? env.NEXT_PUBLIC_APP_URL)?.trim());
 
   if (!baseReady) return false;
 
   try {
     const variantId = resolveVariantId(planKey, env);
-    return Boolean(variantId.trim());
+    return /^[1-9]\d*$/.test(variantId) && findCheckoutPlanKeyByVariantId(variantId, env) === planKey;
   } catch {
     return false;
   }
 }
 
 async function lemonRequest<T>(path: string, init: RequestInit): Promise<T> {
-  const response = await fetch(`${getApiBaseUrl()}${path}`, init);
+  const response = await fetch(`${getApiBaseUrl()}${path}`, { ...init, cache: "no-store", signal: AbortSignal.timeout(12000) });
   const text = await response.text();
   const json = text ? JSON.parse(text) as LemonApiResponse<T> : {};
 
@@ -171,6 +177,8 @@ export function detectCheckoutLocale(headerValue: string | null | undefined): Ch
 }
 
 async function createCheckoutSession(input: LemonCheckoutRequest) {
+  const configuredPlan = findCheckoutPlanKeyByVariantId(input.variantId);
+  if (!configuredPlan || !isLemonCheckoutConfigured(configuredPlan)) throw new LemonConfigError("Checkout unavailable.");
   const variantNumber = Number.parseInt(input.variantId, 10);
   if (!Number.isFinite(variantNumber)) {
     throw new LemonConfigError(`Invalid Lemon Squeezy variant id: ${input.variantId}`);
@@ -185,13 +193,13 @@ async function createCheckoutSession(input: LemonCheckoutRequest) {
         attributes: {
           custom_price: input.customPrice,
           checkout_options: {
-            embed: true,
+            embed: false,
             media: false,
             logo: true,
             desc: false,
             discount: true,
             subscription_preview: true,
-            button_color: "#6d28d9",
+            button_color: "#213c32",
             button_text_color: "#ffffff",
             headings_color: "#0f172a",
             primary_text_color: "#0f172a",

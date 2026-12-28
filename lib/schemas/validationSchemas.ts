@@ -56,19 +56,29 @@ export const createQrCodeSchema = z.object({
   webhook_url: httpUrl.optional().nullable(),
   // Dinamik içerik / tip-spesifik alanlar — derin doğrulama bu katmanın kapsamı dışında,
   // sadece tip ve üst düzey şekil kontrol edilir.
-  vcard_data: z.record(z.any()).optional().nullable(),
-  dynamic_content: z.record(z.any()).optional().nullable(),
+  vcard_data: z.record(z.string(), z.any()).optional().nullable(),
+  dynamic_content: z.record(z.string(), z.any()).optional().nullable(),
   is_dynamic: z.boolean().optional(),
   rules: redirectRulesSchema.optional(),
-  event_data: z.record(z.any()).optional().nullable(),
-  location_data: z.record(z.any()).optional().nullable(),
+  event_data: z.record(z.string(), z.any()).optional().nullable(),
+  location_data: z.record(z.string(), z.any()).optional().nullable(),
   document_urls: z.array(z.string()).optional(),
   logo_url: z.string().optional().nullable(),
-  qr_design: z.record(z.any()).optional().nullable(),
+  qr_design: z.record(z.string(), z.any()).optional().nullable(),
   frame_style: z.string().optional().nullable(),
   logo_transparent: z.boolean().optional(),
   logo_size_percent: z.number().optional(),
 });
+
+// Printed product integrations may use the original product or GS1 payload.
+export function isProductIntegration(payload: CreateQrCodeInput, authorizedIntegration: boolean) {
+  if (!authorizedIntegration) return false;
+  const type = payload.qr_type ?? "url";
+  const kind = payload.dynamic_content?.kind;
+  if (type === "product") return !kind || kind === "product" || kind === "gs1";
+  if (type === "gs1") return !kind || kind === "gs1";
+  return type === "url" && (!kind || kind === "url" || kind === "product" || kind === "gs1");
+}
 
 export const updateQrCodeSchema = createQrCodeSchema.partial();
 
@@ -120,7 +130,7 @@ export type BulkQrInput = z.infer<typeof bulkQrSchema>;
 export const bulkImportRowSchema = z.object({
   title: z.string().min(1).max(255).trim(),
   type: z.enum(["url", "wifi", "vcard", "phone", "text", "email", "sms"]),
-  fields: z.record(z.string().max(4000)),
+  fields: z.record(z.string(), z.string().max(4000)),
   is_active: z.boolean().optional(),
   source_row: z.number().int().positive(),
 });

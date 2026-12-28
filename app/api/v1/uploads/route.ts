@@ -1,5 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
+import sharp from "sharp";
 import { authRequest, sbAdmin } from "@/lib/server/api-helpers";
 import { checkRateLimit, clientIp, RATE_LIMITS, tooManyRequestsResponse } from "@/lib/rateLimit";
 import { uploadMatchesMime } from "@/lib/upload-validation";
@@ -15,8 +16,6 @@ const MAX_DOC_BYTES = 15 * 1024 * 1024;
 const MAX_MULTIPART_BYTES = MAX_DOC_BYTES + 512 * 1024;
 
 function safeExt(file: File) {
-  const fromName = file.name.split(".").pop()?.toLowerCase() || "";
-  if (["png", "jpg", "jpeg", "webp", "gif", "avif", "pdf"].includes(fromName)) return fromName;
   if (file.type === "application/pdf") return "pdf";
   const mime = file.type.split("/").pop()?.toLowerCase() || "png";
   return mime === "jpeg" ? "jpg" : mime;
@@ -26,13 +25,7 @@ async function ensureBucket() {
   const sb = sbAdmin();
   const { data } = await sb.storage.getBucket(BUCKET);
   if (data) {
-    // Bucket önceden sadece görsel mimetype'larıyla oluşturulmuş olabilir —
-    // PDF desteği eklendiğinde mevcut bucket'ın izin listesini güncelle.
-    await sb.storage.updateBucket(BUCKET, {
-      public: true,
-      fileSizeLimit: `${MAX_DOC_BYTES}`,
-      allowedMimeTypes: ALL_MIME_TYPES,
-    }).catch(() => {});
+    if (!data.public) throw Error("Public asset storage unavailable");
     return sb;
   }
 
@@ -41,14 +34,15 @@ async function ensureBucket() {
     fileSizeLimit: `${MAX_DOC_BYTES}`,
     allowedMimeTypes: ALL_MIME_TYPES,
   });
-  if (error && !/already exists/i.test(error.message)) throw error;
+  if (error) throw error;
   return sb;
 }
 
 export async function POST(req: NextRequest) {
   try {
     const auth = await authRequest(req);
-    if (!auth) return NextResponse.json({ error: "Oturum bulunamadı. Lütfen tekrar giriş yapın." }, { status: 401 });
+    if (!auth)
+      return NextResponse.json({ error: "Oturum bulunamadı. Lütfen tekrar giriş yapın." }, { status: 401 });
 
     const ip = clientIp(req);
     if (!checkRateLimit(`upload:${auth.userId}:${ip}`, RATE_LIMITS.UPLOAD.max, RATE_LIMITS.UPLOAD.windowMs)) {
@@ -61,7 +55,10 @@ export async function POST(req: NextRequest) {
 
     const form = await req.formData();
     const file = form.get("file");
-    const folder = String(form.get("folder") || "general").replace(/[^a-z0-9_-]/gi, "-").slice(0, 40) || "general";
+    const folder =
+      String(form.get("folder") || "general")
+        .replace(/[^a-z0-9_-]/gi, "-")
+        .slice(0, 40) || "general";
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Dosya bulunamadı." }, { status: 400 });
@@ -72,19 +69,40 @@ export async function POST(req: NextRequest) {
     const isDoc = DOC_MIME_TYPES.includes(file.type);
     const maxBytes = isDoc ? MAX_DOC_BYTES : MAX_IMAGE_BYTES;
     if (file.size > maxBytes) {
-      return NextResponse.json({ error: isDoc ? "Dosya 15 MB'den küçük olmalı." : "Görsel 5 MB'den küçük olmalı." }, { status: 400 });
+      return NextResponse.json(
+        { error: isDoc ? "Dosya 15 MB'den küçük olmalı." : "Görsel 5 MB'den küçük olmalı." },
+        { status: 400 },
+      );
     }
 
-    const sb = await ensureBucket();
-    const ext = safeExt(file);
-    const path = `${auth.userId}/${folder}/${randomUUID()}.${ext}`;
-    const bytes = Buffer.from(await file.arrayBuffer());
+    let bytes: Buffer = Buffer.from(await file.arrayBuffer());
     if (!uploadMatchesMime(bytes, file.type)) {
-      return NextResponse.json({ error: "Dosya içeriği bildirilen dosya türüyle eşleşmiyor." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Dosya içeriği bildirilen dosya türüyle eşleşmiyor." },
+        { status: 400 },
+      );
     }
 
+    let contentType = file.type;
+    let ext = safeExt(file);
+    if (folder === "menu-products") {
+      if (isDoc) return NextResponse.json({ error: "Bir ürün görseli seçin." }, { status: 400 });
+      try {
+        bytes = await sharp(bytes, { limitInputPixels: 16_000_000 })
+          .rotate()
+          .resize(720, 720, { fit: "inside", withoutEnlargement: true })
+          .webp({ quality: 85 })
+          .toBuffer();
+      } catch {
+        return NextResponse.json({ error: "Görsel işlenemedi." }, { status: 400 });
+      }
+      contentType = "image/webp";
+      ext = "webp";
+    }
+    const sb = await ensureBucket();
+    const path = auth.userId + "/" + folder + "/" + randomUUID() + "." + ext;
     const { error } = await sb.storage.from(BUCKET).upload(path, bytes, {
-      contentType: file.type || `image/${ext}`,
+      contentType,
       cacheControl: "31536000",
       upsert: false,
     });
@@ -97,9 +115,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ url: data.publicUrl, path });
   } catch (err) {
     console.error("[uploads] unexpected error", err);
-    return NextResponse.json(
-      { error: "Dosya yüklenemedi." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Dosya yüklenemedi." }, { status: 500 });
   }
 }

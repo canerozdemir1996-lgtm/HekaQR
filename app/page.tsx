@@ -8,9 +8,9 @@ import {
 } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
-  title: "QR Kod Oluşturucu | Dinamik QR, Menü ve Analiz | QR Publish",
+  title: "QR Kod Oluşturucu ve QR Menü",
   description:
-    "Dinamik QR kod, restoran menüsü ve dijital kartvizitlerinizi QR Publish ile oluşturun, yayınlayın ve tarama performansını takip edin.",
+    "Bağlantı, metin ve Wi-Fi için ücretsiz QR kod oluşturun. Restoran menünüzü QR kodu değiştirmeden güncelleyin.",
   path: "/",
   alternateLanguages: {
     "tr-TR": "/",
@@ -30,7 +30,7 @@ export default function HomePage() {
             buildWebSiteSchema(),
             buildSoftwareApplicationSchema({
               description:
-                "Dinamik QR, restoran menüsü, dijital kartvizit ve tarama analitiğini tek panelde yönetin.",
+                "Statik ve dinamik QR kodlar ile restoran menüleri oluşturun.",
               offers: { "@type": "Offer", price: "0", priceCurrency: "TRY" },
             }),
           ],

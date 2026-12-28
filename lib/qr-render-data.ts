@@ -29,6 +29,7 @@ export async function resolveQrRenderData(reqOrigin: string, slug: string, table
     .from("qr_codes")
     .select("title,short_slug,target_url,qr_type,qr_mode,static_payload,style_id,user_id,qr_design,qr_styles(config)")
     .eq("short_slug", slug)
+    .is("deleted_at", null)
     .maybeSingle();
 
   // Legacy production şemalarında qr_mode/static_payload henüz bulunmuyor.
@@ -39,6 +40,7 @@ export async function resolveQrRenderData(reqOrigin: string, slug: string, table
       .from("qr_codes")
       .select("title,short_slug,target_url,qr_type,style_id,user_id,qr_design,qr_styles(config)")
       .eq("short_slug", slug)
+      .is("deleted_at", null)
       .maybeSingle();
     qr = legacy.data as typeof qr;
     error = legacy.error;

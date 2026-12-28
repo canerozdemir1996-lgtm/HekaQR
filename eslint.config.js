@@ -14,8 +14,9 @@ module.exports = [
   },
   ...nextConfig,
   {
+    files: ["**/*.{js,jsx,mjs,ts,tsx,mts,cts}"],
     rules: {
-      // Next 14 + React 18 kod tabanı, eslint-config-next 16'nın yeni React
+      // Next 15 + React 18 kod tabanı, eslint-config-next 16'nın yeni React
       // compiler kurallarına kademeli taşınıyor. CI bu borcu görünür tutar,
       // fakat mevcut uyarılar release kapısını etkilemez.
       "react-hooks/immutability": "warn",

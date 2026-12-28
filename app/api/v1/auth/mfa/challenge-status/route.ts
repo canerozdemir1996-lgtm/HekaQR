@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { MFA_COOKIE_NAME, isMfaCookieValid } from "@/lib/mfaCookie";
-import { getMFAStatus } from "@/lib/services/mfaService";
+import { sbAdmin } from "@/lib/server/api-helpers";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,9 @@ export async function GET() {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const status = await getMFAStatus(user.id);
+  const { data: status, error } = await sbAdmin().from("user_mfa_settings")
+    .select("mfa_enabled,verified").eq("user_id", user.id).maybeSingle();
+  if (error) return NextResponse.json({ error: "Doğrulama durumu alınamadı." }, { status: 503 });
   const mfaEnabled = Boolean(status?.mfa_enabled && status?.verified);
   if (!mfaEnabled) return NextResponse.json({ completed: true });
 

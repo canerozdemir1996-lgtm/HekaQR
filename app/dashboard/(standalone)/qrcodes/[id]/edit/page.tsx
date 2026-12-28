@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AlertCircle, Loader2 } from "lucide-react";
-import CreateQRModal from "@/components/CreateQRModal";
+import dynamic from "next/dynamic";
+import QrEditor from "@/components/dashboard/QrEditor";
 import { fetchQrCode, type QrCode } from "@/lib/supabase";
+
+const CreateQRModal = dynamic(() => import("@/components/CreateQRModal"));
 
 export default function EditQrPage() {
   const params = useParams<{ id: string }>();
@@ -28,7 +31,7 @@ export default function EditQrPage() {
           <h1 className="text-xl font-black">QR düzenleme açılamadı</h1>
           <p className="mt-2 text-sm font-semibold text-slate-500 dark:text-slate-400">{error}</p>
           <button onClick={() => router.push("/dashboard")} className="mt-5 rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white dark:bg-white dark:text-slate-950">
-            Dashboard'a dön
+            Kodlarıma dön
           </button>
         </div>
       </main>
@@ -44,6 +47,10 @@ export default function EditQrPage() {
         </div>
       </main>
     );
+  }
+
+  if (new URLSearchParams(window.location.search).get("advanced") !== "1" && qr.qr_mode !== "static" && (qr.qr_type === "url" || qr.qr_type === "menu")) {
+    return <main className="publish"><div className="pub-wrap"><QrEditor key={qr.id} mode={qr.qr_type} editing={qr}/></div></main>;
   }
 
   return (

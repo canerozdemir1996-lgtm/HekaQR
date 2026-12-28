@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 // POST /api/v1/custom-domains/[id]/verify — domain için _qrpublish-verify
 // TXT kaydını kontrol eder. Doğrulanırsa status="verified" olur ve domain
 // (yapılandırılmışsa) best-effort olarak Vercel projesine eklenir.
-export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function POST(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Oturum gerekli." }, { status: 401 });
 

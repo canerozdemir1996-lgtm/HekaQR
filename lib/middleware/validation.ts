@@ -16,7 +16,7 @@ export async function validateRequestBody<T>(
     const result = schema.safeParse(body);
 
     if (!result.success) {
-      const details = result.error.errors.reduce(
+      const details = result.error.issues.reduce(
         (acc, err) => {
           const path = err.path.join(".");
           acc[path] = err.message;
@@ -65,7 +65,7 @@ export function validateQueryParams<T>(
     const result = schema.safeParse(params);
 
     if (!result.success) {
-      const details = result.error.errors.reduce(
+      const details = result.error.issues.reduce(
         (acc, err) => {
           const path = err.path.join(".");
           acc[path] = err.message;

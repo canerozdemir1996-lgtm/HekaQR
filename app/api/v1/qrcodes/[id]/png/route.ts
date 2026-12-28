@@ -50,7 +50,7 @@ async function canReadQr(
   return Boolean(role && ORG_ROLE_RANK[role] >= ORG_ROLE_RANK.viewer);
 }
 
-export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
     const auth = await authRequest(req);
     if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

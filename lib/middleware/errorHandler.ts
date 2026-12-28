@@ -49,7 +49,7 @@ export function errorResponse(error: unknown): NextResponse<ApiErrorResponse> {
   }
 
   if (error instanceof ZodError) {
-    const fieldErrors = error.errors.reduce(
+    const fieldErrors = error.issues.reduce(
       (acc, err) => {
         const path = err.path.join(".");
         acc[path] = err.message;

@@ -4,7 +4,7 @@ import { authRequest, sbAdmin } from "@/lib/server/api-helpers";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-type RealtimeEntity = "feedback" | "booking" | "message";
+type RealtimeEntity = "order" | "qr" | "feedback" | "booking" | "message";
 
 export async function GET(req: NextRequest) {
   const auth = await authRequest(req);
@@ -22,11 +22,13 @@ export async function GET(req: NextRequest) {
         if (closed) return;
         const row = payload.new ?? payload.old ?? {};
         const id = typeof row.id === "string" ? row.id : crypto.randomUUID();
-        controller.enqueue(encoder.encode(`id: ${entity}:${id}:${payload.eventType}\nevent: dashboard-change\ndata: ${JSON.stringify({ entity, eventType: payload.eventType, id })}\n\n`));
+        controller.enqueue(encoder.encode(`id: ${entity}:${id}:${payload.eventType}:${Date.now()}\nevent: dashboard-change\ndata: ${JSON.stringify({ entity, eventType: payload.eventType, id })}\n\n`));
       };
 
       channel = sb
         .channel(`dashboard:${auth.userId}:${crypto.randomUUID()}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "menu_orders", filter: `user_id=eq.${auth.userId}` }, payload => send("order",payload))
+        .on("postgres_changes", { event: "*", schema: "public", table: "qr_codes", filter: `user_id=eq.${auth.userId}` }, payload => send("qr", payload))
         .on("postgres_changes", { event: "*", schema: "public", table: "feedback_submissions", filter: `user_id=eq.${auth.userId}` }, payload => send("feedback", payload))
         .on("postgres_changes", { event: "*", schema: "public", table: "booking_submissions", filter: `user_id=eq.${auth.userId}` }, payload => send("booking", payload))
         .on("postgres_changes", { event: "*", schema: "public", table: "admin_messages", filter: `to_user_id=eq.${auth.userId}` }, payload => send("message", payload))

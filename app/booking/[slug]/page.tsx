@@ -13,8 +13,8 @@ export default async function BookingPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ slug: string }> | { slug: string };
-  searchParams?: Promise<{ lang?: string }> | { lang?: string };
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ lang?: string }>;
 }) {
   const { slug } = await Promise.resolve(params);
   const query = searchParams ? await Promise.resolve(searchParams) : {};

@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(
       {
-        error: "Odeme altyapisi bu ortamda henuz yapilandirilmamis. Lutfen teklif akisiyla devam edin.",
+        error: "Bu plan için online ödeme şu anda kapalı.",
         code: "billing_not_configured",
       },
       { status: 503 },
@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
 
       return NextResponse.json(
         {
-          error: "Ödeme altyapısı eksik ayarlar nedeniyle hazırlanamadı. Lütfen teklif akışıyla devam edin.",
+          error: "Bu plan için online ödeme şu anda kapalı.",
           code: "billing_not_configured",
         },
         { status: 500 },

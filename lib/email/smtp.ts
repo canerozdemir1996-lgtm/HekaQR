@@ -1,6 +1,6 @@
 import nodemailer from "nodemailer";
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
 function getSmtpConfig() {
   const host = process.env.SMTP_HOST?.trim();

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { MFA_COOKIE_NAME, mfaCookieValueFor, mfaCookieOptions } from "@/lib/mfaCookie";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { verifyMFASetup } from "@/lib/services/mfaService";
 import { checkRateLimit, clientIp, RATE_LIMITS, tooManyRequestsResponse } from "@/lib/rateLimit";
@@ -22,7 +23,9 @@ export async function POST(req: NextRequest) {
   try {
     const verified = await verifyMFASetup(user.id, code);
     if (!verified) return NextResponse.json({ error: "Kod doğrulanamadı, lütfen tekrar deneyin." }, { status: 400 });
-    return NextResponse.json({ verified: true });
+    const response = NextResponse.json({ verified: true });
+    response.cookies.set(MFA_COOKIE_NAME, await mfaCookieValueFor(user.id), mfaCookieOptions);
+    return response;
   } catch {
     return NextResponse.json({ error: "Doğrulama başarısız. Lütfen önce 2FA kurulumunu başlatın." }, { status: 400 });
   }

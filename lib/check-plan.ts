@@ -192,7 +192,7 @@ export async function assertCanCreateMenuQr(userId: string, info?: UserPlanInfo)
 
   if ((count ?? 0) >= limit) {
     throw Object.assign(
-      new Error(`Kurumsal paketinizdeki Menü QR limiti (${limit}) doldu. Limiti artırmak için satış ekibiyle görüşün.`),
+      new Error(`Planınızdaki QR menü limiti (${limit}) doldu. Limiti artırmak için satış ekibiyle görüşün.`),
       { code: "MENU_QR_LIMIT_REACHED", planInfo },
     );
   }

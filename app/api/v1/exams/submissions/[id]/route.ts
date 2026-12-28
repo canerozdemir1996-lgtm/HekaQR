@@ -17,7 +17,7 @@ function fingerprint(req: NextRequest) {
   return crypto.createHash("sha256").update(`${clientIp(req)}:${req.headers.get("user-agent") ?? ""}`).digest("hex");
 }
 
-export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await routeParams(context);
   const slug = String(req.nextUrl.searchParams.get("slug") ?? "").trim().toLowerCase();
   if (!id || !slug) return NextResponse.json({ error: "Sonuç bulunamadı." }, { status: 404 });
@@ -78,7 +78,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   }, { headers: { "Cache-Control": "no-store, max-age=0" } });
 }
 
-export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

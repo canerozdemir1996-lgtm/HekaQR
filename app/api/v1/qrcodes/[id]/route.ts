@@ -2,13 +2,15 @@
 import { logAuditEvent } from "@/lib/middleware/auditLog";
 import { updateQrCodeSchema, updateQrTargetSchema } from "@/lib/schemas/validationSchemas";
 import { validateRequestBody } from "@/lib/middleware/validation";
-import { authRequest, isSchemaCompatError, routeParams, sbAdmin } from "@/lib/server/api-helpers";
+import { authRequest, isSchemaCompatError, routeParams, safeDbErrorMessage, sbAdmin } from "@/lib/server/api-helpers";
 import { updateMenuSnapshot } from "@/lib/services/menuSnapshotService";
 import { couponValidUntilToIso, normalizeCouponCode } from "@/lib/coupons";
 import { loadScanCount as loadQrScanCount } from "@/lib/server/scanCounts";
 import { getVisibleQrTemplate, hasQrTemplateSelection, resolveQrTemplateId } from "@/lib/qr-templates";
 import { buildApiQrPngUrl } from "@/lib/utils/urlBuilder";
 import { managedQrRedirectStatus, resolveQrMode, supportsQrMode } from "@/lib/qr-capabilities";
+import { menuSchema } from "@/lib/schemas/menu";
+import { webAddress } from "@/lib/instant-code";
 import { staticQrTargetChanged } from "@/lib/qr-edit";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +43,8 @@ type EditableQrRecord = {
   target_url?: string | null;
   static_payload?: string | null;
   read_only_reason?: string | null;
+  updated_at?: string | null;
+  dynamic_content?: { kind?: string; orders?: unknown[] } | null;
 };
 
 async function getOrgRole(sb: ReturnType<typeof sbAdmin>, userId: string, orgId: string | null | undefined) {
@@ -117,7 +121,7 @@ async function syncCouponCampaign(
 }
 
 // PUT: QR kodunu güncelle (dinamik içerik dahil)
-export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function GET(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const apiQuotaError = await apiKeyQuotaResponse(auth);
@@ -132,7 +136,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
     .is("deleted_at", null)
     .maybeSingle();
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+  if (error) return NextResponse.json({ error: safeDbErrorMessage(error, "qrcodes") }, { status: 400 });
   if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (!(await canReadQr(sb, auth.userId, data))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const scanCount = await loadQrScanCount(sb, data.id).catch(() => Number(data.scan_count ?? 0));
@@ -142,7 +146,7 @@ export async function GET(req: NextRequest, context: { params: Promise<{ id: str
   );
 }
 
-export async function PUT(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function PUT(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const apiQuotaError = await apiKeyQuotaResponse(auth);
@@ -169,8 +173,9 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   // Ownership check
   const initialExisting = await sb
     .from("qr_codes")
-    .select("user_id,organization_id,qr_mode,is_dynamic,qr_type,target_url,static_payload,read_only_reason")
+    .select("user_id,organization_id,qr_mode,is_dynamic,qr_type,target_url,static_payload,read_only_reason,updated_at,dynamic_content")
     .eq("id", id)
+    .is("deleted_at", null)
     .maybeSingle();
   let existing = initialExisting.data as EditableQrRecord | null;
   let checkError = initialExisting.error;
@@ -181,8 +186,9 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   if (checkError && isSchemaCompatError(checkError)) {
     const legacy = await sb
       .from("qr_codes")
-      .select("user_id,organization_id,is_dynamic,qr_type,target_url")
+      .select("user_id,organization_id,is_dynamic,qr_type,target_url,updated_at,dynamic_content")
       .eq("id", id)
+    .is("deleted_at", null)
       .maybeSingle();
     existing = legacy.data as EditableQrRecord | null;
     checkError = legacy.error;
@@ -193,6 +199,15 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   }
 
   const existingQrMode = resolveQrMode(existing).mode;
+  if (existing.qr_type === "menu" && payload.dynamic_content !== undefined && !menuSchema.safeParse(payload.dynamic_content).success) {
+    return NextResponse.json({ error: "Menü içeriğini, ürünleri ve fiyatları kontrol edin." }, { status: 400 });
+  }
+  if (existing.qr_type === "url" && payload.target_url !== undefined && webAddress(payload.target_url) !== payload.target_url) {
+    return NextResponse.json({ error: "Geçerli bir HTTP veya HTTPS bağlantısı girin." }, { status: 400 });
+  }
+  if ((payload.qr_type && payload.qr_type !== existing.qr_type) || (dynamicKind && dynamicKind !== existing.dynamic_content?.kind && dynamicKind !== existing.qr_type)) {
+    return NextResponse.json({ error: "QR türü değiştirilemez." }, { status: 409 });
+  }
 
   if (existing.read_only_reason) {
     return NextResponse.json(
@@ -274,10 +289,10 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   if (payload.webhook_url !== undefined) updateData.webhook_url = payload.webhook_url;
 
   // Dinamik QR spesifik alanlar
-  if (payload.is_dynamic !== undefined) updateData.is_dynamic = payload.is_dynamic;
+  if (payload.is_dynamic !== undefined) updateData.is_dynamic = existingQrMode === "dynamic";
   if (payload.dynamic_content !== undefined) {
-    updateData.dynamic_content = isMenuPayload
-      ? { ...payload.dynamic_content, kind: "menu" }
+    updateData.dynamic_content = existing.qr_type === "menu" || existing.dynamic_content?.kind === "menu"
+      ? { ...payload.dynamic_content, kind: "menu", orders: existing.dynamic_content?.orders ?? [] }
       : isFeedbackPayload
         ? { ...payload.dynamic_content, kind: "feedback" }
         : isCouponPayload
@@ -305,16 +320,19 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   if (payload.gtm_container_id !== undefined) updateData.gtm_container_id = payload.gtm_container_id;
   updateData.updated_at = new Date().toISOString();
 
-  const { data, error } = await sb.from("qr_codes").update(updateData).eq("id", id).select().single();
+  const pending = sb.from("qr_codes").update(updateData).eq("id", id);
+  const guarded = existing.updated_at ? pending.eq("updated_at", existing.updated_at) : pending.is("updated_at", null);
+  const { data, error } = await guarded.select().maybeSingle();
+  if (!error && !data) return NextResponse.json({ error: "QR değişti. Yenileyip tekrar deneyin." }, { status: 409 });
 
   if (error) {
     void logAuditEvent(sb, { user_id: auth.userId, action: "update", resource: "qr_code", resource_id: id, status: "failure", status_code: 400 });
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: safeDbErrorMessage(error, "qrcodes") }, { status: 400 });
   }
   void logAuditEvent(sb, { user_id: auth.userId, action: "update", resource: "qr_code", resource_id: id, status: "success" });
 
   // Menü QR'ı güncellendi — fallback snapshot'ı arka planda yenile
-  if (isMenuPayload && data?.short_slug) {
+  if ((isMenuPayload || existing.qr_type === "menu") && data?.short_slug) {
     updateMenuSnapshot(String(data.short_slug));
   }
   if (data?.qr_type === "coupon") {
@@ -327,7 +345,7 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
 // PATCH only changes the destination of a managed URL/product QR. Keeping this
 // operation independent from the large editor payload prevents an unrelated
 // optional/legacy column from blocking a link repair for an already printed QR.
-export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function PATCH(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const apiQuotaError = await apiKeyQuotaResponse(auth);
@@ -347,6 +365,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     .from("qr_codes")
     .select("user_id,organization_id,qr_mode,is_dynamic,qr_type,target_url,static_payload,read_only_reason")
     .eq("id", id)
+    .is("deleted_at", null)
     .maybeSingle();
   let existing = initialExisting.data as EditableQrRecord | null;
   let checkError = initialExisting.error;
@@ -356,6 +375,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       .from("qr_codes")
       .select("user_id,organization_id,is_dynamic,qr_type,target_url")
       .eq("id", id)
+    .is("deleted_at", null)
       .maybeSingle();
     existing = legacy.data as EditableQrRecord | null;
     checkError = legacy.error;
@@ -383,6 +403,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     );
   }
 
+  if (webAddress(validation.data.target_url) !== validation.data.target_url) {
+    return NextResponse.json({ error: "Geçerli bir HTTP veya HTTPS bağlantısı girin." }, { status: 400 });
+  }
   const updatedAt = new Date().toISOString();
   const { data, error } = await sb
     .from("qr_codes")
@@ -408,7 +431,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
 }
 
 // DELETE: QR kodunu sil
-export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> | { id: string } }) {
+export async function DELETE(req: NextRequest, context: { params: Promise<{ id: string }> }) {
   const auth = await authRequest(req);
   if (!auth) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const apiQuotaError = await apiKeyQuotaResponse(auth);
@@ -436,7 +459,7 @@ export async function DELETE(req: NextRequest, context: { params: Promise<{ id: 
 
   if (error) {
     void logAuditEvent(sb, { user_id: auth.userId, action: "delete", resource: "qr_code", resource_id: id, status: "failure", status_code: 400 });
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: safeDbErrorMessage(error, "qrcodes") }, { status: 400 });
   }
   void logAuditEvent(sb, { user_id: auth.userId, action: "delete", resource: "qr_code", resource_id: id, status: "success" });
   return NextResponse.json({ success: true });

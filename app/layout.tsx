@@ -1,6 +1,7 @@
 ﻿import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import "@fontsource-variable/inter";
 import "./globals.css";
+import "./publish.css";
 import ClientProviders from "@/components/ClientProviders";
 import iconImage from "@/Icon.webp";
 import { BRAND_ASSET_VERSION, LEGACY_THEME_STORAGE_KEYS, THEME_STORAGE_KEY } from "@/lib/brand";
@@ -17,16 +18,6 @@ declare global {
     }
   }
 }
-
-// ── 2026 TIPOGRAFİ STANDARDİ: Variable Font ──
-// Tek bir font dosyası üzerinden tüm ağırlıklar (100-900) yüklenir. CLS sorununu engeller.
-const inter = Inter({
-  // "latin-ext" subset'i Türk Lirası ₺ (U+20BA) glifini içerir; yalnızca "latin"
-  // subset'i ₺'yi dışarıda bırakıp tarayıcıyı yanlış glife (Ł) düşürüyordu.
-  subsets: ["latin", "latin-ext"],
-  display: "swap",
-  variable: "--font-inter",
-});
 
 const publicAppUrl = getPublicAppOrigin();
 const gtmId = process.env.NEXT_PUBLIC_GTM_ID?.trim() || "GTM-WNMWLPCL";
@@ -50,8 +41,8 @@ export const metadata: Metadata = {
     default: "QR Publish — QR Kodlarınızı Yayınlayın, Yönetin ve Ölçün",
     template: "%s | QR Publish"
   },
-  description: "Dinamik QR, restoran menüsü, dijital kartvizit ve gerçek zamanlı tarama analitiği — hepsi tek panelde. Ücretsiz deneyin.",
-  keywords: ["QR Kod", "Dinamik QR", "vCard", "Analytics", "Pazarlama", "Akıllı Link", "A/B Test"],
+  description: "Ücretsiz QR kod oluşturun veya restoranınızın menüsünü tek bir QR kodla yayınlayın.",
+  keywords: ["QR Kod", "Dinamik QR", "QR Menü"],
   authors: [{ name: "QR Publish", url: publicAppUrl }],
   creator: "QR Publish",
   icons: {
@@ -83,7 +74,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const themeScript = `try{var k=${JSON.stringify(THEME_STORAGE_KEY)},t=localStorage.getItem(k),l=${JSON.stringify(LEGACY_THEME_STORAGE_KEYS)};if(!t){for(var i=0;i<l.length;i++){t=localStorage.getItem(l[i]);if(t){localStorage.setItem(k,t);break;}}}t=t||'light';document.documentElement.classList.toggle('dark',t==='dark');document.documentElement.setAttribute('data-theme',t);}catch(e){}`;
   return (
-    <html lang="tr" suppressHydrationWarning className={`${inter.variable} scroll-smooth`}>
+    <html lang="tr" suppressHydrationWarning className="scroll-smooth">
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

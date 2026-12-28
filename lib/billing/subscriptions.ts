@@ -21,13 +21,8 @@ export function resolveCheckoutPlanKey(input: {
   variantId?: string | number | null;
   existingPlanKey?: string | null;
 }): CheckoutPlanKey | null {
-  if (isCheckoutPlanKey(input.explicitPlanKey)) {
-    return input.explicitPlanKey;
-  }
-  const fromVariant = findCheckoutPlanKeyByVariantId(input.variantId);
-  if (fromVariant) {
-    return fromVariant;
-  }
+  // Checkout metadata can outlive a plan change. Only the billed variant determines new access.
+  if (input.variantId != null) return findCheckoutPlanKeyByVariantId(input.variantId);
   return isCheckoutPlanKey(input.existingPlanKey) ? input.existingPlanKey : null;
 }
 
@@ -91,7 +86,7 @@ export async function upsertSubscriptionRecord(input: {
   const sb = sbAdmin();
   const { data: existing, error: existingError } = await sb
     .from("subscriptions")
-    .select("id, user_id, plan_key, amount, currency")
+    .select("id, user_id, plan_key, amount, currency, provider_updated_at")
     .eq("provider", "lemon_squeezy")
     .eq("provider_subscription_id", input.providerSubscriptionId)
     .maybeSingle();
@@ -99,6 +94,9 @@ export async function upsertSubscriptionRecord(input: {
   if (existingError) {
     throw new Error(existingError.message);
   }
+
+  if (existing?.user_id && existing.user_id !== input.userId) throw new Error("Subscription owner mismatch.");
+  if (existing?.provider_updated_at && (!input.providerUpdatedAt || Date.parse(existing.provider_updated_at) > Date.parse(input.providerUpdatedAt))) return;
 
   const checkoutPlanKey = resolveCheckoutPlanKey({
     explicitPlanKey: input.explicitPlanKey,

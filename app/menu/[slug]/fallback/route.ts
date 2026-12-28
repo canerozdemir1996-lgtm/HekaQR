@@ -1,30 +1,14 @@
-/**
- * GET /menu/[slug]/fallback
- *
- * Ana menü sayfası yüklenemediğinde (uygulama down/bakım) statik HTML snapshot döner.
- * Bu rota Supabase üzerinden doğrudan çalışabilir; Next.js app sunucusu düşse bile
- * nginx → Supabase REST API zinciri ile erişilebilir hale getirilebilir.
- *
- * Kullanım:
- *  - Direkt ziyaret: /menu/[slug]/fallback
- *  - Nginx bakım modu: error_page 502 503 504 → bu URL'ye yönlendir
- */
+/** Bu rota uygulama ve veritabanı erişimi gerektirir. Yedekler herkese açık olarak önbelleğe alınmaz. */
 
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { sbAdmin } from "@/lib/server/api-helpers";
+import { menuAccess } from "@/lib/server/menu-access";
 
 export const dynamic = "force-dynamic";
 
-function getPublicSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!url || !key) throw new Error("Supabase env eksik");
-  return createClient(url, key, { auth: { persistSession: false } });
-}
-
 export async function GET(
-  _req: NextRequest,
-  { params }: { params: { slug: string } | Promise<{ slug: string }> },
+  req: NextRequest,
+  { params }: { params: Promise<{ slug: string }> },
 ) {
   const { slug } = await params;
   if (!slug) {
@@ -32,10 +16,17 @@ export async function GET(
   }
 
   try {
-    const sb = getPublicSupabase();
+    const sb = sbAdmin();
+    const { data: qr } = await sb.from("qr_codes")
+      .select("id,short_slug,user_id,is_active,password,expires_at")
+      .eq("short_slug", slug.toLowerCase()).eq("qr_type", "menu").is("deleted_at", null).maybeSingle();
+    if (!qr || await menuAccess(qr, req.headers.get("host"), req.cookies) !== "allowed") {
+      return new NextResponse("Sayfa bulunamadı", { status: 404 });
+    }
     const { data, error } = await sb
       .from("menu_snapshots")
       .select("html, snapshot_at")
+      .eq("qr_id", qr.id)
       .eq("slug", slug.toLowerCase())
       .maybeSingle();
 
@@ -54,8 +45,8 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": "text/html; charset=utf-8",
-        // Tarayıcı 5 dk cache'lesin; CDN/nginx'te daha uzun olabilir
-        "Cache-Control": "public, max-age=300, stale-while-revalidate=600",
+        "Cache-Control": "private, no-store",
+        "Content-Security-Policy": "sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'",
         "X-Snapshot-At": data.snapshot_at ?? "",
       },
     });

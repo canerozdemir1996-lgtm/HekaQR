@@ -15,8 +15,8 @@ export default async function CleanQrFeedbackPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ qrId: string }> | { qrId: string };
-  searchParams?: Promise<SearchParams> | SearchParams;
+  params: Promise<{ qrId: string }>;
+  searchParams?: Promise<SearchParams>;
 }) {
   const { qrId } = await Promise.resolve(params);
   const query = searchParams ? await Promise.resolve(searchParams) : {};

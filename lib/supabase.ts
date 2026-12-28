@@ -190,7 +190,7 @@ export interface DeviceStats { device: string; count: number; }
 let _client: SupabaseClient | null = null;
 
 export function hasSupabaseBrowserEnv() {
-  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim());
 }
 
 export function getSupabase(): SupabaseClient {

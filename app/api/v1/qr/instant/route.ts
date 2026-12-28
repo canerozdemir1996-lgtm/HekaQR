@@ -17,11 +17,12 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = req.nextUrl;
-  const data = (searchParams.get("data") ?? "").slice(0, 2000);
+  const data = searchParams.get("data") ?? "";
   const format = (searchParams.get("format") ?? "png").trim().toLowerCase();
   const sizeRaw = Number(searchParams.get("size") ?? "300");
-  const size = clamp(Number.isFinite(sizeRaw) ? sizeRaw : 300, 64, 1024);
+  const size = clamp(Number.isFinite(sizeRaw) ? Math.round(sizeRaw) : 300, 64, 1024);
 
+  if (Buffer.byteLength(data) > 1200) return NextResponse.json({ error: "İçerik çok uzun." }, { status: 413 });
   if (!data) return NextResponse.json({ error: "data zorunlu" }, { status: 400 });
   if (format !== "png" && format !== "svg") return NextResponse.json({ error: "format sadece png|svg" }, { status: 400 });
 
@@ -31,13 +32,13 @@ export async function GET(req: NextRequest) {
     const svg = renderStyledSvg(data, style, size);
     return new NextResponse(svg, {
       status: 200,
-      headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" },
+      headers: { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "private, no-store" },
     });
   }
 
   const png = await renderQrPngBuffer(data, style, size);
   return new NextResponse(png as BodyInit, {
     status: 200,
-    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=3600" },
+    headers: { "Content-Type": "image/png", "Cache-Control": "private, no-store" },
   });
 }

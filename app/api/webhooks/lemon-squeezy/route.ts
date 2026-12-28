@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
 import {
   hashPayload,
+  getLemonTestMode,
   retrieveLemonSubscription,
   verifyLemonSignatureDetailed,
 } from "@/lib/billing/lemon-squeezy";
@@ -69,7 +70,7 @@ async function findUserIdByEmail(sb: Sb, value: unknown) {
   for (let page = 1; page <= 20; page += 1) {
     const { data, error } = await sb.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) throw new Error(error.message);
-    const user = data.users.find((candidate) => normalizeBillingEmail(candidate.email) === email);
+    const user = data.users.find((candidate) => candidate.email_confirmed_at && normalizeBillingEmail(candidate.email) === email);
     if (user) return user.id;
     if (data.users.length < 1000) break;
   }
@@ -160,17 +161,13 @@ async function updateEnterpriseQuoteStatus(input: {
 }
 
 async function markEventUnmatched(sb: Sb, eventRowId: string) {
-  await sb
-    .from("billing_webhook_events")
-    .update({ processed_at: new Date().toISOString() })
-    .eq("id", eventRowId);
+  const { error } = await sb.from("billing_webhook_events").update({ processed_at: new Date().toISOString() }).eq("id", eventRowId);
+  if (error) throw new Error(error.message);
 }
 
 async function markEventProcessed(sb: Sb, eventRowId: string, matchedUserId: string | null) {
-  await sb
-    .from("billing_webhook_events")
-    .update({ matched_user_id: matchedUserId, processed_at: new Date().toISOString() })
-    .eq("id", eventRowId);
+  const { error } = await sb.from("billing_webhook_events").update({ matched_user_id: matchedUserId, processed_at: new Date().toISOString() }).eq("id", eventRowId);
+  if (error) throw new Error(error.message);
 }
 
 async function handleSubscriptionLifecycleEvent(input: {
@@ -211,6 +208,7 @@ async function handleSubscriptionLifecycleEvent(input: {
   const cancelled = Boolean(attributes.cancelled);
   const rawStatus = asString(attributes.status);
   const normalizedStatus = resolveLifecycleStatus(eventName, cancelled, rawStatus);
+  if (normalizedStatus === "free") throw new Error("Unknown subscription status.");
   const urls = urlsOf(attributes);
 
   // Enterprise self-serve: snapshot the paid slider configuration onto the user
@@ -239,7 +237,7 @@ async function handleSubscriptionLifecycleEvent(input: {
     customerPortalUrl: asString(urls?.customer_portal),
     providerCreatedAt: asString(attributes.created_at),
     providerUpdatedAt: asString(attributes.updated_at),
-    testMode: Boolean(attributes.test_mode),
+    testMode: Boolean(attributes.test_mode ?? meta.test_mode),
     enterpriseLimits,
   });
 
@@ -290,6 +288,9 @@ async function handleSubscriptionInvoiceEvent(input: {
 
   const subscription = await retrieveLemonSubscription(subscriptionId);
   const subAttributes = subscription.attributes ?? {};
+  if (String(subAttributes.store_id) !== process.env.LEMONSQUEEZY_STORE_ID?.trim() || subAttributes.test_mode !== getLemonTestMode()) {
+    throw new Error("Subscription store or mode mismatch.");
+  }
   const matchedUserId = await resolveMatchedUserId({
     sb,
     customUserId: asString(customData.user_id),
@@ -315,6 +316,7 @@ async function handleSubscriptionInvoiceEvent(input: {
 
   if (matchedUserId) {
     const normalizedStatus = resolveInvoiceDrivenStatus(eventName, subAttributes);
+    if (normalizedStatus === "free") throw new Error("Unknown invoice subscription status.");
     const urls = asRecord(subAttributes.urls);
     const enterpriseLimits = await loadEnterpriseSnapshotFromQuote(sb, quotePublicId);
 
@@ -434,7 +436,9 @@ export async function POST(req: NextRequest) {
   }
 
   const { meta, data } = envelope.data;
-  const eventName = req.headers.get("x-event-name") ?? meta.event_name;
+  const eventName = meta.event_name;
+  const header = req.headers.get("x-event-name");
+  if (header && header !== eventName) return NextResponse.json({ error: "Event name mismatch" }, { status: 400 });
 
   if (!isLemonEventName(eventName)) {
     // Signature is valid but the event isn't one we act on — ack with 200 so
@@ -457,9 +461,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid event payload" }, { status: 400 });
   }
 
+  const store = process.env.LEMONSQUEEZY_STORE_ID?.trim();
+  if (!store) return NextResponse.json({ error: "Store unavailable" }, { status: 503 });
+  const testMode = getLemonTestMode();
+  const markers = [meta.test_mode, data.attributes.test_mode].filter(v => v != null);
+  if (String(data.attributes.store_id) !== store || markers.length === 0 || markers.some(v => v !== testMode) ||
+      (testMode && (process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production"))) {
+    return NextResponse.json({ error: "Store or mode mismatch" }, { status: 400 });
+  }
   const payloadHash = hashPayload(rawBody);
   const sb = sbAdmin();
-  const resourceId = resourceCheck.data.id;
+  const resourceId = data.id;
+  if (typeof resourceId !== "string" || !resourceId) return NextResponse.json({ error: "Missing resource ID" }, { status: 400 });
 
   const { data: eventRow, error: insertError } = await sb
     .from("billing_webhook_events")
@@ -474,7 +487,9 @@ export async function POST(req: NextRequest) {
 
   if (insertError) {
     if (insertError.code === "23505") {
-      // Same raw body delivered again (Lemon Squeezy retry) — already processed.
+      const { data: previous, error } = await sb.from("billing_webhook_events")
+        .select("processed_at").eq("provider", "lemon_squeezy").eq("payload_hash", payloadHash).maybeSingle();
+      if (error || !previous?.processed_at) return NextResponse.json({ error: "Event still pending" }, { status: 503 });
       console.info("[lemon-webhook] duplicate delivery ignored", { eventName, resourceId });
       return NextResponse.json({ ok: true, duplicate: true });
     }

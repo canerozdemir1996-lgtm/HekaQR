@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MenuData, MenuOrder } from "@/lib/menu";
 import { formatPublicDateTime, menuCopy, menuStatusLabels } from "@/lib/public-copy";
 import type { PublicLocale } from "@/lib/public-locale";
@@ -48,13 +48,18 @@ export function MenuOrderWidget({
   slug,
   menu,
   initialTable,
+  seat,
+  demo=false,
   locale,
 }: {
   slug: string;
   menu: MenuData;
   initialTable: number;
+  seat:string;
+  demo?:boolean;
   locale: PublicLocale;
 }) {
+  const pending = useRef<{key:string;id:string}|null>(null);
   const text = menuCopy[locale];
   const statusText = menuStatusLabels[locale];
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -87,17 +92,19 @@ export function MenuOrderWidget({
       setMyOrders([]);
       return;
     }
-    const res = await fetch(`/api/v1/menu-orders?slug=${encodeURIComponent(slug)}&tableNo=${tableNo}&orderIds=${encodeURIComponent(ids.join(","))}`, {
+    if(demo){const local=await import("@/lib/restaurant-demo");setMyOrders(local.readDemo().orders.filter(o=>o.tableNo===tableNo && ids.includes(o.id)));return}
+    const res = await fetch(`/api/v1/menu-orders?slug=${encodeURIComponent(slug)}&seat=${encodeURIComponent(seat)}&tableNo=${tableNo}&orderIds=${encodeURIComponent(ids.join(","))}`, {
       cache: "no-store",
     });
     const json = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(typeof json?.error === "string" ? json.error : text.fetchOrdersError);
     setMyOrders((json.orders ?? []) as PublicOrder[]);
-  }, [hasTable, slug, tableNo, text.fetchOrdersError]);
+  }, [demo,seat,hasTable, slug, tableNo, text.fetchOrdersError]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const ids = JSON.parse(window.localStorage.getItem(currentStorageKey) || "[]") as unknown;
+    let ids: unknown;
+    try { ids = JSON.parse(window.localStorage.getItem(currentStorageKey) || "[]"); } catch { ids = []; }
     if (Array.isArray(ids)) {
       setTrackedIds(ids.filter(id => typeof id === "string").slice(0, 10));
     } else {
@@ -111,9 +118,9 @@ export function MenuOrderWidget({
     void fetchTrackedOrders(trackedIds).catch(() => undefined);
     const interval = window.setInterval(() => {
       void fetchTrackedOrders(trackedIds).catch(() => undefined);
-    }, 8000);
+    }, demo?1200:6000);
     return () => window.clearInterval(interval);
-  }, [enabled, fetchTrackedOrders, trackedIds]);
+  }, [demo,enabled, fetchTrackedOrders, trackedIds]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -123,10 +130,10 @@ export function MenuOrderWidget({
       const itemId = button?.dataset.menuAdd;
       if (!itemId) return;
       const item = itemMap.get(itemId);
-      if (!item) return;
+      if (!item || loading) return;
       setCart(prev => {
         const existing = prev.find(row => row.itemId === itemId);
-        if (existing) return prev.map(row => row.itemId === itemId ? { ...row, qty: row.qty + 1 } : row);
+        if (existing) return prev.map(row => row.itemId === itemId ? { ...row, qty: Math.min(99, row.qty + 1) } : row);
         return [...prev, { ...item, qty: 1 }];
       });
       setOpen(true);
@@ -134,15 +141,15 @@ export function MenuOrderWidget({
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
-  }, [enabled, itemMap]);
+  }, [enabled, itemMap,loading]);
 
-  const subtotal = cart.reduce((sum, item) => sum + priceNumber(item.price) * item.qty, 0);
+  const subtotal = cart.reduce((sum, item) => sum + Math.round(priceNumber(item.price) * 100) * item.qty, 0) / 100;
   const totalQty = cart.reduce((sum, item) => sum + item.qty, 0);
   const activeOrderCount = myOrders.filter(order => order.status !== "done" && order.status !== "cancelled").length;
 
   const changeQty = (itemId: string, delta: number) => {
     setCart(prev => prev
-      .map(item => item.itemId === itemId ? { ...item, qty: item.qty + delta } : item)
+      .map(item => item.itemId === itemId ? { ...item, qty: Math.min(99, item.qty + delta) } : item)
       .filter(item => item.qty > 0));
   };
 
@@ -151,7 +158,7 @@ export function MenuOrderWidget({
     setTrackedIds(ids);
     setMyOrders(prev => [order, ...prev.filter(item => item.id !== order.id)].slice(0, 10));
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(currentStorageKey, JSON.stringify(ids));
+      try { window.localStorage.setItem(currentStorageKey, JSON.stringify(ids)); } catch { /* Order was already accepted. */ }
     }
   };
 
@@ -164,24 +171,23 @@ export function MenuOrderWidget({
     setLoading(true);
     setMessage("");
     try {
-      const res = await fetch("/api/v1/menu-orders", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          slug,
-          tableNo,
-          note,
-          items: cart.map(item => ({ itemId: item.itemId, qty: item.qty })),
-        }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(typeof json?.error === "string" ? json.error : text.submitError);
-      if (json.order) rememberOrder(json.order as PublicOrder);
+      const payload={slug,seat,tableNo,note,items:cart.map(i=>({itemId:i.itemId,qty:i.qty,unitPrice:Number(i.price)}))};
+      const key=JSON.stringify(payload);
+      if(pending.current?.key!==key)pending.current={key,id:crypto.randomUUID()};
+      const body={...payload,requestId:pending.current.id};
+      if(demo){rememberOrder((await import("@/lib/restaurant-demo")).submitDemo(body));}
+      else {
+        const res=await fetch("/api/v1/menu-orders",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal: AbortSignal.timeout(15000)});
+        const json=await res.json().catch(()=>({}));
+        if(!res.ok||!json.order)throw Error(json.error||text.submitError);
+        rememberOrder(json.order);
+      }
+      pending.current=null;
       setCart([]);
       setNote("");
       setMessage(text.receivedForTable(tableNo));
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : text.submitError);
+      setMessage(err instanceof Error && !(err instanceof DOMException) ? err.message : "Bağlantı kesildi. Aynı sepetle tekrar deneyin.");
     } finally {
       setLoading(false);
     }
@@ -194,7 +200,7 @@ export function MenuOrderWidget({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between rounded-2xl bg-slate-950 px-4 py-3 text-white shadow-2xl shadow-slate-950/30"
+        className="fixed bottom-4 left-1/2 z-40 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between rounded-2xl bg-[#10271f] px-4 py-3 text-white shadow-2xl shadow-slate-950/30"
       >
         <span className="text-sm font-black">{text.cart}</span>
         <span className="flex items-center gap-2">
@@ -203,7 +209,7 @@ export function MenuOrderWidget({
               {activeOrderCount} {text.activeOrders}
             </span>
           )}
-          <span className="rounded-full bg-teal-500 px-3 py-1 text-xs font-black">
+          <span className="rounded-full bg-[#dcf591] text-[#173128] px-3 py-1 text-xs font-semibold">
             {hasTable ? `${text.tableInline} ${tableNo}` : text.tableRequired} · {totalQty} {text.itemCount}
           </span>
         </span>
@@ -211,7 +217,7 @@ export function MenuOrderWidget({
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3">
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-4 text-slate-950 shadow-2xl">
+          <div role="dialog" aria-modal="true" aria-label={text.cart} className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-4 text-slate-950 shadow-2xl">
             <div className="mb-3 flex items-center justify-between">
               <div>
                 <p className="text-base font-black">{text.orderPanelTitle}</p>
@@ -253,7 +259,7 @@ export function MenuOrderWidget({
               <div className={`rounded-xl border px-3 py-2 text-sm font-black ${hasTable ? "border-teal-200 bg-teal-50 text-teal-700" : "border-amber-200 bg-amber-50 text-amber-700"}`}>
                 {hasTable ? `${text.tableInline} ${tableNo}` : text.noTable}
               </div>
-              <input value={note} onChange={e => setNote(e.target.value)} placeholder={text.addNote} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
+              <input maxLength={500} aria-label={text.addNote} value={note} onChange={e => setNote(e.target.value)} placeholder={text.addNote} className="rounded-xl border border-slate-200 px-3 py-2 text-sm" />
             </div>
             {!hasTable && (
               <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-700">
@@ -279,13 +285,13 @@ export function MenuOrderWidget({
               ))}
             </div>
 
-            {message && <p className="mt-3 rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700">{message}</p>}
+            {message && <p role="status" className="mt-3 rounded-xl bg-slate-100 px-3 py-2 text-sm font-bold text-slate-700">{message}</p>}
 
             <button
               type="button"
               disabled={!cart.length || loading || !hasTable}
               onClick={submit}
-              className="mt-4 w-full rounded-2xl bg-teal-600 px-4 py-3 text-sm font-black text-white disabled:opacity-50"
+              className="mt-4 w-full rounded-2xl bg-[#1c382e] px-4 py-3 text-sm font-black text-white disabled:opacity-50"
             >
               {loading ? text.submitLoading : `${text.submitAction} · ${menu.currency}${subtotal.toFixed(2)}`}
             </button>

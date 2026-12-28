@@ -19,7 +19,7 @@ const copy = {
   },
 } as const;
 
-export default async function InactivePage({ searchParams }: { searchParams?: Promise<{ lang?: string }> | { lang?: string } }) {
+export default async function InactivePage({ searchParams }: { searchParams?: Promise<{ lang?: string }> }) {
   const query = searchParams ? await Promise.resolve(searchParams) : {};
   const locale = await resolveRequestPublicLocale(query.lang);
   return <PublicQrStatusPage locale={locale} tone="inactive" showLocaleToggle {...copy[locale]} />;

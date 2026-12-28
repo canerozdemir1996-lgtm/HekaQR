@@ -1,40 +1,18 @@
 import PricingPageClient from "@/components/pricing/PricingPageClient";
-import { JsonLd } from "@/components/JsonLd";
-import { faqItems, pricingPlans } from "@/lib/pricing";
-import { buildFaqPageSchema, buildPageMetadata, buildSoftwareApplicationSchema, getCanonicalUrl } from "@/lib/seo";
+import { buildPageMetadata } from "@/lib/seo";
+import { CHECKOUT_PLAN_KEYS, isStandardCheckoutPlanKey } from "@/lib/billing/plans";
+import { isLemonCheckoutConfigured } from "@/lib/billing/lemon-squeezy";
 
+export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
-  title: "QR Kod Fiyatlandırma | Planları Karşılaştırın | QR Publish",
-  description: "QR Publish planlarını karşılaştırın; QR kodlarınızı oluşturmak, yönetmek ve analiz etmek için ihtiyacınıza uygun paketi seçin.",
+  title: "QR kod ve menü fiyatları",
+  description: "QR kod ve restoran menüsü limitlerini karşılaştırın.",
   path: "/pricing",
 });
 
 export default function PricingPage() {
-  const offers = pricingPlans
-    .filter((plan) => plan.price)
-    .map((plan) => ({
-      "@type": "Offer",
-      name: plan.name.tr,
-      price: String(plan.price?.monthly.TRY),
-      priceCurrency: "TRY",
-      url: getCanonicalUrl("/pricing"),
-    }));
-
-  return (
-    <>
-      <JsonLd
-        data={{
-          "@context": "https://schema.org",
-          "@graph": [
-            buildSoftwareApplicationSchema({
-              description: "QR Publish planlarını karşılaştırın ve QR operasyonunuz için uygun paketi seçin.",
-              offers,
-            }),
-            buildFaqPageSchema(faqItems.map((item) => ({ question: item.question.tr, answer: item.answer.tr }))),
-          ],
-        }}
-      />
-      <PricingPageClient />
-    </>
+  const available = CHECKOUT_PLAN_KEYS.filter(isStandardCheckoutPlanKey).filter((plan) =>
+    isLemonCheckoutConfigured(plan),
   );
+  return <PricingPageClient available={available} />;
 }

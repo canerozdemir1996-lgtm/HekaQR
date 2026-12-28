@@ -15,8 +15,8 @@ export default async function FeedbackPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ slug: string }> | { slug: string };
-  searchParams?: Promise<SearchParams> | SearchParams;
+  params: Promise<{ slug: string }>;
+  searchParams?: Promise<SearchParams>;
 }) {
   const { slug } = await Promise.resolve(params);
   const query = searchParams ? await Promise.resolve(searchParams) : {};

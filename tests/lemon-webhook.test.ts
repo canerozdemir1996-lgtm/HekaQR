@@ -107,7 +107,7 @@ test("webhook user match falls back to exact normalized payment email", () => {
   assert.equal(normalizeBillingEmail(" Buyer@Example.com "), "buyer@example.com");
   assert.equal(normalizeBillingEmail("not-an-email"), null);
   assert.equal(selectWebhookUserId({ emailUserId: "user_from_email" }), "user_from_email");
-  assert.equal(selectWebhookUserId({ customUserId: "custom", existingUserId: "existing", emailUserId: "email" }), "custom");
+  assert.equal(selectWebhookUserId({ customUserId: "custom", existingUserId: "existing", emailUserId: "email" }), "existing");
 });
 
 test("malformed envelope (missing data.attributes) fails validation before any handler runs", () => {

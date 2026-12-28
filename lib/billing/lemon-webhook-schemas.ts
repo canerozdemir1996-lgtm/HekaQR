@@ -60,7 +60,7 @@ const subscriptionAttributesSchema = z
     card_brand: z.string().nullable().optional(),
     card_last_four: z.string().nullable().optional(),
     payment_processor: z.string().nullable().optional(),
-    pause: z.record(z.unknown()).nullable().optional(),
+    pause: z.record(z.string(), z.unknown()).nullable().optional(),
     urls: urlsSchema,
   })
   .passthrough();
@@ -110,7 +110,7 @@ const orderAttributesSchema = z
     status: z.string().nullable().optional(),
     currency: z.string().nullable().optional(),
     total: amountLike,
-    first_order_item: z.record(z.unknown()).nullable().optional(),
+    first_order_item: z.record(z.string(), z.unknown()).nullable().optional(),
     created_at: z.string().nullable().optional(),
     updated_at: z.string().nullable().optional(),
   })
@@ -130,7 +130,7 @@ export const lemonWebhookEnvelopeSchema = z
     data: z.object({
       type: z.string().min(1),
       id: z.string().min(1),
-      attributes: z.record(z.unknown()),
+      attributes: z.record(z.string(), z.unknown()),
     }),
   })
   .passthrough();
@@ -168,7 +168,7 @@ const EVENT_RESOURCE_SCHEMA: Record<LemonEventName, z.ZodTypeAny> = Object.fromE
 ]) as Record<LemonEventName, z.ZodTypeAny>;
 
 export function isLemonEventName(value: string): value is LemonEventName {
-  return value in EVENT_RESOURCE_SCHEMA;
+  return Object.hasOwn(EVENT_RESOURCE_SCHEMA, value);
 }
 
 export function isSubscriptionLifecycleEvent(value: LemonEventName): value is SubscriptionLifecycleEvent {

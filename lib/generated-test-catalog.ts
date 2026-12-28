@@ -57,8 +57,8 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
       "resolveInvoiceDrivenStatus: a successful payment on a healthy subscription resolves to active",
       "resolveCheckoutPlanKey: upgrading from starter to pro is detected from the new variant id, even with an existing plan key",
       "resolveCheckoutPlanKey: downgrading from pro to starter is detected the same way",
-      "resolveCheckoutPlanKey: an explicit plan key from custom_data always wins over the variant id",
-      "resolveCheckoutPlanKey: falls back to the existing plan key when the variant id can't be resolved"
+      "resolveCheckoutPlanKey: rejects unknown variants despite custom_data",
+      "resolveCheckoutPlanKey: unknown variants cannot silently extend the existing plan"
     ]
   },
   {
@@ -200,14 +200,40 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     ]
   },
   {
+    "file": "tests/e2e/menu-images.spec.ts",
+    "type": "e2e",
+    "tests": [
+      "guest can preview six product photos, replace and remove one before signing in"
+    ]
+  },
+  {
     "file": "tests/e2e/mvp-launch.spec.ts",
     "type": "e2e",
     "tests": [
       "landing exposes legal and pricing links",
       "signup page shows legal disclosure",
       "dashboard authenticated flow",
-      "onboarding opens the QR builder as a visible modal",
+      "dashboard opens both focused editors",
       "public QR route resolves"
+    ]
+  },
+  {
+    "file": "tests/e2e/phone-trial.spec.ts",
+    "type": "e2e",
+    "tests": [
+      "phone reads the visible QR and gets a receipt only from a separate Supabase panel"
+    ]
+  },
+  {
+    "file": "tests/e2e/qr-studio.spec.ts",
+    "type": "e2e",
+    "tests": []
+  },
+  {
+    "file": "tests/e2e/restaurant.spec.ts",
+    "type": "e2e",
+    "tests": [
+      "bakery simulation shows a table order immediately, follows preparation and records payment"
     ]
   },
   {
@@ -216,7 +242,7 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     "tests": [
       "enterprise checkout keys are recognized as checkout keys but excluded from the standard checkout",
       "enterprise variant ids resolve to enterprise checkout keys (both directions)",
-      "webhook plan resolution: enterprise resolves from explicit plan_key and from the variant id",
+      "webhook plan resolution: enterprise requires a mapped variant",
       "resolveEnterpriseCheckoutPlanKey maps billing preference to the enterprise plan key",
       "applyEnterpriseLimits maps every purchased slider onto its enforcement field",
       "applyEnterpriseLimits returns the base tier untouched when there is no snapshot or values are invalid"
@@ -265,6 +291,20 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
       "exam scoring happens from server-side correct answers",
       "public exam payload omits answer key and access secrets",
       "exam supports fill blank, multi select and manual essay scoring"
+    ]
+  },
+  {
+    "file": "tests/focused-qr.test.ts",
+    "type": "unit",
+    "tests": [
+      "legacy product integrations keep the product metadata without reopening unrelated QR types",
+      "published menu and editor show the same discounted price without private orders",
+      "guest prices match orders without sending other tables' notes or IDs",
+      "reject incomplete menus, duplicate items, changed prices, missing products and invalid quantities",
+      "static QR inputs preserve content and never silently truncate oversized text",
+      "fallback HTML displays user-provided markup as text",
+      "snapshot migration protects both old tables and new installations",
+      "checkout requires complete settings, distinct variants and no test mode in production"
     ]
   },
   {
@@ -330,6 +370,14 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
       "notifyOwnerOfSubmission: swallows WhatsApp send errors without affecting the email result",
       "notifyOwnerOfSubmission: dispatches SMS independently when the owner has a phone number",
       "notifyOwnerOfSubmission: swallows SMS send errors without affecting other channels"
+    ]
+  },
+  {
+    "file": "tests/phone-trial.test.ts",
+    "type": "unit",
+    "tests": [
+      "demo only uses sample products, prices and preset notes",
+      "all six products have local WebP photos, unsafe URLs are not displayed"
     ]
   },
   {
@@ -444,6 +492,16 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
       "resolveVerifiedDomainOwnerId: strips the port from the Host header before matching",
       "resolveVerifiedDomainOwnerId: returns null for a domain that exists but isn't verified yet (still pending)",
       "resolveVerifiedDomainOwnerId: matching is case-insensitive on the hostname"
+    ]
+  },
+  {
+    "file": "tests/restaurant.test.ts",
+    "type": "unit",
+    "tests": [
+      "signed table links bind shop, table and configured range",
+      "service state changes, paid tickets are final, report dates are Istanbul-local",
+      "a campaign price is enforced by the server and sold out products cannot be ordered",
+      "PostgreSQL migration, two tables, duplicate retries, stale menu, private orders and one-time transfer review"
     ]
   },
   {

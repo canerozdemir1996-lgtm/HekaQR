@@ -36,14 +36,13 @@ export async function signInWithCredentials(params: {
     return { ok: false, error: normalizeAuthError(error) };
   }
 
-  const { data: mfaSettings } = await sb
-    .from("user_mfa_settings")
-    .select("mfa_enabled, verified")
-    .eq("user_id", data.user.id)
-    .maybeSingle();
-
-  const mfaEnabled = Boolean(mfaSettings?.mfa_enabled && mfaSettings?.verified);
-  if (!mfaEnabled) {
+  const challenge = await fetch("/api/v1/auth/mfa/challenge-status", { cache: "no-store" }).catch(() => null);
+  const state = await challenge?.json().catch(() => null);
+  if (!challenge?.ok || typeof state?.completed !== "boolean") {
+    await sb.auth.signOut({ scope: "local" });
+    throw new Error("Doğrulama durumu alınamadı.");
+  }
+  if (state.completed) {
     void fetch("/api/auth/post-login", { method: "POST", credentials: "same-origin" }).catch(() => {});
     return { ok: true };
   }
@@ -53,7 +52,7 @@ export async function signInWithCredentials(params: {
   // This mirrors the old NextAuth authorize()'s guarantee that no session
   // token is ever issued until MFA passes.
   if (!params.totpCode) {
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: "local" });
     return { ok: false, error: "MFA_REQUIRED" };
   }
 
@@ -64,7 +63,7 @@ export async function signInWithCredentials(params: {
     body: JSON.stringify({ totpCode: params.totpCode }),
   });
   if (!res.ok) {
-    await sb.auth.signOut();
+    await sb.auth.signOut({ scope: "local" });
     return { ok: false, error: "MFA_INVALID" };
   }
 
@@ -90,6 +89,6 @@ export async function signInWithOAuthProvider(
 // Drop-in replacement for next-auth/react's signOut(...).
 export async function signOutAndRedirect(opts?: { callbackUrl?: string }) {
   const sb = getSupabase();
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: "local" });
   window.location.href = safeInternalPath(opts?.callbackUrl, "/login");
 }

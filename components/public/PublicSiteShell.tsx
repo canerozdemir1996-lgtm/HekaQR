@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 
 const primaryLinks = [
   { href: "/", label: "Ana Sayfa" },
-  { href: "/#features", label: "Özellikler" },
+  { href: "/qr-menu", label: "QR menü" },
   { href: "/pricing", label: "Fiyatlar" },
   { href: "/blog", label: "Rehber" },
   { href: "/support", label: "Destek" },
@@ -17,10 +17,9 @@ const footerGroups = [
   {
     title: "Ürün",
     links: [
-      { href: "/#features", label: "Özellikler" },
+      { href: "/qr-menu", label: "QR menü" },
       { href: "/pricing", label: "Fiyatlar" },
-      { href: "/chrome-extension", label: "Chrome eklentisi" },
-      { href: "/developers", label: "API dokümantasyonu" },
+      { href: "/", label: "QR oluştur" },
     ],
   },
   {

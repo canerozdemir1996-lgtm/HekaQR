@@ -791,7 +791,7 @@ const QrFormSchema = z.object({
   expiresAt: z.string().datetime().optional().or(z.literal("")),
   redir: z.enum(["301", "302"]).default("302"),
   abUrl: z.string().url("Geçerli URL girin").max(2000, "URL çok uzun").optional().or(z.literal("")),
-  abWeight: z.string().regex(/^\d+$/g, "Sayı girin").transform(Number).refine(n => n >= 10 && n <= 90, "10 ile 90 arası değer girin").default("50"),
+  abWeight: z.string().regex(/^\d+$/g, "Sayı girin").transform(Number).refine(n => n >= 10 && n <= 90, "10 ile 90 arası değer girin").default(50),
   pixelOn: z.boolean().default(false),
   pixelId: z.string().min(1, "Pixel ID gerekli").max(50, "Pixel ID çok uzun").optional(),
   utmSrc: z.string().max(100, "UTM kaynağı çok uzun").optional(),
@@ -1928,7 +1928,7 @@ export default function CreateQRModal({ onClose, onSuccess, editing, presentatio
       vcard_data:     qrType === "vcard" ? vcard : null,
       is_dynamic:     qrMode === "dynamic",
       dynamic_content: qrType === "menu"
-        ? { ...menu, kind: "menu" }
+        ? { ...menu, kind: "menu", presentation: undefined }
         : qrType === "multi"
           ? { ...multi, kind: "multi" }
           : qrType === "feedback"

@@ -1,5 +1,5 @@
 import { CHECKOUT_PLAN_KEYS, getCheckoutPlanMeta, type CheckoutPlanKey } from "@/lib/billing/plans";
-import { getAppUrl } from "@/lib/billing/lemon-squeezy";
+import { getAppUrl, LEMON_CHECKOUT_END } from "@/lib/billing/lemon-squeezy";
 
 export type BillingHealthLevel = "ok" | "warn" | "error";
 
@@ -172,6 +172,13 @@ export async function getBillingHealthReport(
     issues,
   };
 
+  if (Date.now() >= LEMON_CHECKOUT_END || (mode === "test" && (env.NODE_ENV === "production" || env.VERCEL_ENV === "production"))) {
+    overall = "error";
+    issues.push("Bu ortamda Lemon Squeezy ile yeni ödeme alınamaz.");
+  } else {
+    overall = "warn";
+    issues.push("Lemon Squeezy 31 Mart 2027 tarihinde ödeme işlemlerini durduracak. Abonelik geçişini planlayın.");
+  }
   if (!apiKey) {
     overall = mergeLevel(overall, "error");
     issues.push("LEMONSQUEEZY_API_KEY eksik.");
@@ -185,8 +192,8 @@ export async function getBillingHealthReport(
     issues.push("APP_URL, NEXT_PUBLIC_SITE_URL veya NEXT_PUBLIC_APP_URL eksik.");
   }
   if (!webhookSecret) {
-    overall = mergeLevel(overall, "warn");
-    issues.push("LEMONSQUEEZY_WEBHOOK_SECRET eksik. Odeme tamamlansa bile abonelik senkronu gecikebilir.");
+    overall = mergeLevel(overall, "error");
+    issues.push("LEMONSQUEEZY_WEBHOOK_SECRET eksik. Online ödeme kapalı.");
   }
 
   if (apiKey && configuredStoreId) {
@@ -202,7 +209,7 @@ export async function getBillingHealthReport(
   }
 
   report.variants = await Promise.all(
-    CHECKOUT_PLAN_KEYS.map(async (planKey) => {
+    CHECKOUT_PLAN_KEYS.filter(key => !key.startsWith("enterprise_") || readEnvValue(getCheckoutPlanMeta(key).variantEnvKey, env)).map(async (planKey) => {
       const meta = getCheckoutPlanMeta(planKey);
       const variantId = readEnvValue(meta.variantEnvKey, env);
       const variantReport: BillingHealthVariant = {

@@ -1,3 +1,4 @@
+import { verifiedTable } from "@/lib/server/table-code";
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { checkRateLimit, clientIp, RATE_LIMITS, tooManyRequestsResponse } from "@/lib/rateLimit";
@@ -136,7 +137,7 @@ function redirectNoStore(url: URL | string, visitorId: string, status?: 301 | 30
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: { slug: string } | Promise<{ slug: string }> }
+  { params }: { params: Promise<{ slug: string }> }
 ) {
   const publicOrigin = getRequestPublicOrigin(req);
   const appUrl = (path: string) => new URL(path, publicOrigin);
@@ -188,7 +189,12 @@ export async function GET(
     if (qr.password) {
       const unlockCookie = req.cookies.get(unlockCookieName(slug))?.value;
       if (!isUnlockCookieValid(slug, qr.password, unlockCookie)) {
-        return redirectNoStore(appUrl(`/protected/${slug}`), visitorId);
+        const gate=appUrl("/protected/"+slug);
+        for (const key of ["table","seat","lang"]) {
+          const param=req.nextUrl.searchParams.get(key);
+          if(param && param.length<=32)gate.searchParams.set(key,param);
+        }
+        return redirectNoStore(gate, visitorId);
       }
     }
 
@@ -217,9 +223,11 @@ export async function GET(
 
     const shouldLogScan = await isUnderMonthlyScanCap(supabase, qr.user_id);
 
+    const signedTable=qr.qr_type==="menu" ? verifiedTable(qr.id,Number(req.nextUrl.searchParams.get("table")),qr.dynamic_content?.tableCount||10,req.nextUrl.searchParams.get("seat")) : 0;
     if (shouldLogScan) {
       const { error: scanLogError } = await supabase.from("scan_logs").insert({
           qr_id: qr.id,
+          ...(signedTable?{menu_table:signedTable}:{}),
           device: deviceType,
           os,
           country,
@@ -259,9 +267,10 @@ export async function GET(
 
     if (qr.qr_type === "menu" || qr.dynamic_content?.kind === "menu") {
       const menuUrl = appUrl(`/menu/${slug}`);
-      const table = req.nextUrl.searchParams.get("table");
+      const table = signedTable ? String(signedTable) : "";
       const lang = req.nextUrl.searchParams.get("lang");
       if (table && /^\d{1,3}$/.test(table)) menuUrl.searchParams.set("table", table);
+      if (signedTable) menuUrl.searchParams.set("seat",req.nextUrl.searchParams.get("seat")!);
       if (lang === "tr" || lang === "en") menuUrl.searchParams.set("lang", lang);
       return redirectNoStore(menuUrl, visitorId);
     }

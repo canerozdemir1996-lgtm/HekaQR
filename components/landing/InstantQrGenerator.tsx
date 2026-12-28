@@ -1,151 +1,276 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Download, Loader2, QrCode, Sparkles } from "lucide-react";
-import { getPublicAppOrigin } from "@/lib/publicOrigin";
+import Image from "next/image";
+import { ArrowUpRight, Check, Download, Link2, Maximize2, ScanLine, Type, Wifi, X } from "lucide-react";
+import { createCode, downloadCode, webAddress, wifiCode } from "@/lib/instant-code";
 
-type QrInstance = {
-  append: (element: HTMLElement) => void;
-  update: (options: unknown) => void;
-  download: (options: unknown) => Promise<void>;
-};
+const inks = [
+  ["#191b19", "Siyah", "Black"],
+  ["#194f3d", "Orman", "Forest"],
+  ["#274ed5", "Mavi", "Blue"],
+  ["#753fbe", "Mor", "Purple"],
+  ["#b33342", "Bordo", "Burgundy"],
+  ["#ab501a", "Bakır", "Copper"],
+];
 
-function buildOptions(data: string, size: number) {
-  return {
-    width: size,
-    height: size,
-    data: data || getPublicAppOrigin(),
-    margin: Math.max(18, Math.round(size * 0.07)),
-    qrOptions: { errorCorrectionLevel: "H" },
-    dotsOptions: { type: "rounded", color: "#16131F" },
-    cornersSquareOptions: { type: "extra-rounded", color: "#7C3AED" },
-    cornersDotOptions: { type: "dot", color: "#7C3AED" },
-    backgroundOptions: { color: "#ffffff" },
-  };
-}
-
-function normalizeUrl(input: string) {
-  const trimmed = input.trim();
-  if (!trimmed) return "";
-  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-}
-
-function isValidUrl(input: string) {
-  try {
-    const url = new URL(input);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-export default function InstantQrGenerator() {
-  const [value, setValue] = useState("https://qrpublish.com");
-  const [debouncedValue, setDebouncedValue] = useState("https://qrpublish.com");
-  const [downloading, setDownloading] = useState(false);
-  const mountRef = useRef<HTMLDivElement>(null);
-  const qrRef = useRef<QrInstance | null>(null);
-  const normalizedValue = useMemo(() => normalizeUrl(debouncedValue), [debouncedValue]);
-  const valid = isValidUrl(normalizedValue);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedValue(value), 300);
-    return () => window.clearTimeout(timer);
-  }, [value]);
-
-  useEffect(() => {
-    let cancelled = false;
-    import("qr-code-styling").then(({ default: QRCodeStyling }) => {
-      if (cancelled || !mountRef.current) return;
-      const options = buildOptions(valid ? normalizedValue : getPublicAppOrigin(), 230);
-      if (!qrRef.current) {
-        mountRef.current.innerHTML = "";
-        const instance = new QRCodeStyling(options as never) as unknown as QrInstance;
-        instance.append(mountRef.current);
-        qrRef.current = instance;
-      } else {
-        qrRef.current.update(options);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [normalizedValue, valid]);
-
-  const download = async () => {
-    if (!valid) return;
-    setDownloading(true);
+export default function InstantQrGenerator({ en = false }: { en?: boolean }) {
+  const [mode, setMode] = useState<"url" | "text" | "wifi">("url");
+  const [url, setUrl] = useState("");
+  const [text, setText] = useState("");
+  const [network, setNetwork] = useState("");
+  const [password, setPassword] = useState("");
+  const [color, setColor] = useState(inks[0][0]);
+  const [round, setRound] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const data =
+    mode === "url"
+      ? webAddress(url)
+      : mode === "text"
+        ? text.trim()
+          ? text
+          : ""
+        : wifiCode(network, password);
+  const empty = mode === "url" ? !url : mode === "text" ? !text : !network;
+  const src = useMemo(
+    () => createCode(empty ? "https://qrpublish.com" : data, color, round),
+    [empty, data, color, round],
+  );
+  const invalid = !empty && !src;
+  const caption = empty
+    ? "qrpublish.com"
+    : mode === "url" && data
+      ? new URL(data).hostname
+      : mode === "wifi"
+        ? network
+        : en
+          ? "Text"
+          : "Metin";
+  const error =
+    !data && mode === "url"
+      ? en
+        ? "Enter a valid website address."
+        : "Geçerli bir web adresi gir."
+      : en
+        ? "Check the content or shorten it."
+        : "İçeriği kontrol et veya kısalt.";
+  const tabs = [
+    ["url", Link2, en ? "Link" : "Bağlantı"],
+    ["text", Type, en ? "Text" : "Metin"],
+    ["wifi", Wifi, "Wi-Fi"],
+  ] as const;
+  const download = async (format: "png" | "svg") => {
+    if (!src || empty) return;
+    setFailed(false);
     try {
-      const { default: QRCodeStyling } = await import("qr-code-styling");
-      const qr = new QRCodeStyling(buildOptions(normalizedValue, 1024) as never) as unknown as Pick<QrInstance, "download">;
-      await qr.download({ name: "qr-publish", extension: "png" });
-    } finally {
-      setDownloading(false);
+      await downloadCode(src, format);
+    } catch {
+      setFailed(true);
     }
   };
-
+  const code = src && (
+    <Image
+      unoptimized
+      loading="eager"
+      src={src}
+      alt={en ? "QR preview" : "QR önizlemesi"}
+      width={280}
+      height={280}
+    />
+  );
   return (
-    <section className="bg-[linear-gradient(180deg,rgba(244,238,255,0.75),rgba(255,255,255,0.98)_72%)] px-4 py-16 dark:bg-[linear-gradient(180deg,rgba(22,17,38,0.9),rgba(5,7,19,0.98)_72%)] sm:px-6 md:py-20">
-      <div className="mx-auto grid max-w-7xl gap-8 rounded-[2.5rem] border border-violet-100 bg-white/92 p-6 shadow-[0_28px_80px_rgba(124,58,237,0.10)] dark:border-violet-500/15 dark:bg-white/[0.04] dark:shadow-black/25 md:p-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
-        <div>
-          <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-4 py-1.5 text-xs font-black text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-300">
-            <Sparkles size={14} /> Hesap açmadan dene
-          </div>
-          <h2 className="text-3xl font-black tracking-tight text-slate-950 dark:text-white sm:text-4xl">Anında, ücretsiz QR kod oluşturun.</h2>
-          <p className="mt-4 max-w-xl text-base font-semibold leading-7 text-slate-600 dark:text-slate-300">
-            Bir bağlantı girin, QR kodunuzu görün ve PNG olarak indirin; kayıt olmadan. Dinamik yönlendirme, tarama raporu, logo ve tasarım şablonları gibi gelişmiş özellikler için ücretsiz hesap açmanız yeterli.
-          </p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <label htmlFor="instant-qr-url" className="sr-only">
-              QR kodu için bağlantı
-            </label>
-            <input
-              id="instant-qr-url"
-              type="text"
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              onBlur={() => setValue((current) => normalizeUrl(current))}
-              placeholder="https://siteniz.com"
-              aria-label="QR kodu için bağlantı"
-              aria-invalid={!valid}
-              aria-describedby={!valid ? "instant-qr-error" : undefined}
-              className="h-14 flex-1 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 text-sm font-semibold text-slate-900 outline-none transition focus:border-violet-400 focus:ring-4 focus:ring-violet-100 dark:border-white/10 dark:bg-slate-950 dark:text-white dark:focus:ring-violet-500/10"
-            />
+    <section className="pub-generator">
+      <div className="pub-controls">
+        <h1>
+          {en ? "Create a QR code" : "QR kod oluştur"}
+          <span>.</span>
+        </h1>
+        <p className="pub-intro">
+          {en
+            ? "Create a free static code. No account required."
+            : "Ücretsiz statik QR kodunu üyelik olmadan indir."}
+        </p>
+        <div className="pub-tabs" role="group" aria-label={en ? "Content" : "İçerik türü"}>
+          {tabs.map(([id, Icon, label]) => (
             <button
+              key={id}
               type="button"
-              onClick={download}
-              disabled={downloading || !valid}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-6 py-3.5 text-sm font-black text-white transition hover:bg-violet-700 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 dark:bg-white dark:text-slate-950 dark:hover:bg-violet-100"
+              aria-pressed={mode === id}
+              onClick={() => {
+                setMode(id);
+                setFailed(false);
+              }}
             >
-              {downloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-              PNG İndir
+              <Icon size={18} />
+              {label}
             </button>
-          </div>
-          {!valid && (
-            <p id="instant-qr-error" className="mt-2 text-xs font-bold text-red-600">
-              Geçerli bir bağlantı girin.
+          ))}
+        </div>
+        <div className="pub-fields">
+          {mode === "url" ? (
+            <label>
+              {en ? "Website address" : "Web adresi"}
+              <input
+                autoComplete="off"
+                inputMode="url"
+                placeholder={en ? "https://example.com" : "https://ornek.com"}
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                aria-invalid={invalid}
+              />
+            </label>
+          ) : mode === "text" ? (
+            <label>
+              {en ? "Your text" : "Metin"}
+              <textarea
+                rows={3}
+                placeholder={en ? "Write a message" : "Mesajını yaz"}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </label>
+          ) : (
+            <div className="pub-pair">
+              <label>
+                {en ? "Network name" : "Ağ adı"}
+                <input
+                  autoComplete="off"
+                  value={network}
+                  onChange={(e) => setNetwork(e.target.value)}
+                  placeholder="Wi-Fi"
+                />
+              </label>
+              <label>
+                {en ? "WPA password" : "WPA şifresi"}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={en ? "Open if blank" : "Boşsa açık ağ"}
+                />
+              </label>
+            </div>
+          )}
+          {invalid && (
+            <p role="alert" className="pub-error">
+              {error}
             </p>
           )}
-          <p className="mt-4 text-xs font-bold text-slate-400 dark:text-slate-500">
-            Bu hızlı QR statiktir; içeriği değiştirmek için yeniden oluşturmanız gerekir.{" "}
-            <Link href="/signup" className="text-violet-600 underline-offset-2 hover:underline dark:text-violet-300">
-              Dinamik QR için ücretsiz kayıt olun →
-            </Link>
+        </div>
+        <div className="pub-design">
+          <fieldset>
+            <legend>{en ? "Color" : "QR rengi"}</legend>
+            <div className="pub-inks">
+              {inks.map(([ink, tr, eng]) => (
+                <button
+                  key={ink}
+                  type="button"
+                  style={{ background: ink }}
+                  aria-pressed={ink === color}
+                  aria-label={en ? eng : tr}
+                  onClick={() => setColor(ink)}
+                >
+                  {color === ink && <Check size={16} strokeWidth={3} />}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>{en ? "Pattern" : "Desen"}</legend>
+            <div className="pub-shapes">
+              {[false, true].map((dot) => (
+                <button
+                  key={String(dot)}
+                  type="button"
+                  aria-label={dot ? (en ? "Dots" : "Noktalı") : en ? "Squares" : "Kare"}
+                  aria-pressed={dot === round}
+                  onClick={() => setRound(dot)}
+                >
+                  <svg width="19" height="19" viewBox="0 0 19 19" aria-hidden>
+                    {Array.from({ length: 9 }, (_, i) => (
+                      <rect
+                        key={i}
+                        x={7 * (i % 3)}
+                        y={7 * Math.floor(i / 3)}
+                        width="5"
+                        height="5"
+                        fill="currentColor"
+                        rx={dot ? 2.5 : 0.5}
+                      />
+                    ))}
+                  </svg>
+                </button>
+              ))}
+            </div>
+          </fieldset>
+        </div>
+        <div className="pub-download">
+          <button className="pub-btn ink" disabled={!data || !src} onClick={() => download("png")}>
+            <Download size={19} />
+            {en ? "Download PNG" : "PNG indir"}
+          </button>
+          <button className="pub-btn" disabled={!data || !src} onClick={() => download("svg")}>
+            <Download size={18} />
+            {en ? "Download SVG" : "SVG indir"}
+          </button>
+        </div>
+        {failed && (
+          <p role="alert" className="pub-error">
+            {en ? "Download failed. Try again." : "İndirme başarısız. Tekrar dene."}
           </p>
+        )}
+        {mode === "url" ? (
+          <Link className="pub-dynamic" href="/dashboard/qrcodes/new">
+            {en
+              ? "Need to change the link later? Create a dynamic QR"
+              : "Bağlantı sonradan değişecekse dinamik QR oluştur"}{" "}
+            <ArrowUpRight size={15} />
+          </Link>
+        ) : (
+          <p className="pub-dynamic">
+            {en ? "Your content stays on this device." : "İçerik yalnızca bu cihazda işlenir."}
+          </p>
+        )}
+      </div>
+      <div className="pub-stage">
+        <div className="pub-wave" aria-hidden />
+        <div className="pub-stage-label">
+          <ScanLine size={18} />
+          {empty ? (en ? "Example QR" : "Örnek QR") : en ? "Preview" : "Önizleme"}
         </div>
-
-        <div className="flex flex-col items-center gap-4 rounded-[2rem] border border-violet-100 bg-[linear-gradient(160deg,#faf8fe,#f2eefb)] p-6 dark:border-white/10 dark:bg-slate-950/40">
-          <div
-            className={`flex h-[230px] w-[230px] items-center justify-center overflow-hidden rounded-[1.6rem] border border-violet-100 bg-white p-3 shadow-[0_18px_40px_rgba(124,58,237,0.10)] transition-opacity dark:border-white/10 ${valid ? "opacity-100" : "opacity-40"}`}
-            ref={mountRef}
-            role="img"
-            aria-label="Oluşturulan QR kod önizlemesi"
-          >
-            {!value && <QrCode className="text-slate-300" size={48} />}
+        <button
+          type="button"
+          disabled={!src}
+          aria-label={en ? "Enlarge" : "Önizlemeyi büyüt"}
+          onClick={() => dialog.current?.showModal()}
+          className="pub-enlarge"
+        >
+          <Maximize2 size={18} />
+        </button>
+        <div className="pub-ticket">
+          <div className="pub-paper">{code || <ScanLine size={62} />}</div>
+          <div className="pub-stub">
+            <span>{src ? caption : "—"}</span>
+            <ArrowUpRight size={20} />
           </div>
-          <p className="text-center text-xs font-bold text-slate-400">Canlı önizleme</p>
         </div>
+        <div className="pub-size">1024 × 1024 px</div>
+        <dialog
+          className="pub-dialog"
+          ref={dialog}
+          aria-label={en ? "QR preview" : "QR önizlemesi"}
+          onClick={(e) => {
+            if (e.target === dialog.current) dialog.current?.close();
+          }}
+        >
+          <button onClick={() => dialog.current?.close()} aria-label={en ? "Close" : "Kapat"}>
+            <X />
+          </button>
+          {code}
+        </dialog>
       </div>
     </section>
   );

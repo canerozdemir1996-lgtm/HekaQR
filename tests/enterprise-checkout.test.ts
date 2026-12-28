@@ -34,9 +34,9 @@ test("enterprise variant ids resolve to enterprise checkout keys (both direction
   assert.equal(findCheckoutPlanKeyByVariantId("901", ENTERPRISE_ENV), "enterprise_yearly");
 });
 
-test("webhook plan resolution: enterprise resolves from explicit plan_key and from the variant id", () => {
+test("webhook plan resolution: enterprise requires a mapped variant", () => {
   // Explicit plan_key from checkout custom_data.
-  assert.equal(resolveCheckoutPlanKey({ explicitPlanKey: "enterprise_yearly" }), "enterprise_yearly");
+  assert.equal(resolveCheckoutPlanKey({ explicitPlanKey: "enterprise_yearly" }), null);
 
   // Variant-only fallback (no plan_key echoed) still resolves enterprise.
   const previous = {

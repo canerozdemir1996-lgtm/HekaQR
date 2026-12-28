@@ -12,20 +12,23 @@
     "lint": "eslint . --cache --cache-location .cache/eslint",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "test:restaurant": "node --require tsx/cjs scripts/check-restaurant-fixtures.cjs",
+    "test:billing": "node --require tsx/cjs scripts/check-billing-fixtures.cjs",
     "test:e2e": "playwright test",
-    "test:e2e:critical": "playwright test tests/e2e/mvp-launch.spec.ts tests/e2e/bulk-upload.spec.ts tests/e2e/exam-plan.spec.ts",
+    "test:e2e:critical": "playwright test tests/e2e/mvp-launch.spec.ts tests/e2e/qr-studio.spec.ts tests/e2e/restaurant.spec.ts",
     "verify:release": "node scripts/verify-release.mjs",
     "build:extension": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-browser-extensions.ps1"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
     "@hookform/resolvers": "^3.3.4",
     "@playwright/test": "^1.61.1",
     "@radix-ui/react-slot": "^1.0.2",
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
-    "@sentry/nextjs": "^10.60.0",
+    "@sentry/nextjs": "^11.29.0",
     "@supabase/ssr": "^0.12.0",
-    "@supabase/supabase-js": "^2.69.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@tanstack/react-query": "^5.36.0",
     "@types/sanitize-html": "^2.16.1",
     "class-variance-authority": "^0.7.0",
@@ -36,8 +39,8 @@
     "geoip-lite": "^1.4.10",
     "html-entities": "^2.4.0",
     "lucide-react": "^0.511.0",
-    "next": "^14.2.35",
-    "nodemailer": "^9.0.3",
+    "next": "^15.5.31",
+    "nodemailer": "^11.3.0",
     "pdf-lib": "^1.17.1",
     "qr-code-styling": "^1.6.0-rc.1",
     "qrcode": "^1.5.4",
@@ -46,16 +49,16 @@
     "react-hook-form": "^7.51.0",
     "react-window": "^1.8.10",
     "read-excel-file": "9.3.1",
-    "recharts": "^3.8.0",
+    "recharts": "^3.11.3",
     "resend": "^6.14.0",
-    "sanitize-html": "^2.17.5",
-    "sharp": "^0.35.3",
+    "sanitize-html": "^2.19.0",
+    "sharp": "^0.35.6",
     "speakeasy": "^2.0.0",
     "tailwind-merge": "^2.3.0",
     "three": "^0.160.1",
     "tsx": "^4.23.1",
     "write-excel-file": "4.1.1",
-    "zod": "^3.22.0",
+    "zod": "^4.6.7",
     "zustand": "^4.5.0"
   },
   "devDependencies": {
@@ -71,8 +74,17 @@
     "autoprefixer": "^10.0.1",
     "eslint": "^9",
     "eslint-config-next": "^16.2.1",
+    "jsqr": "^1.4.0",
     "postcss": "^8",
     "tailwindcss": "^3.4.1",
     "typescript": "^5"
+  },
+  "overrides": {
+    "next": {
+      "postcss": "^8.5.23"
+    },
+    "geoip-lite": {
+      "ip-address": "^10.7.4"
+    }
   }
 }

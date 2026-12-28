@@ -1,4 +1,4 @@
-﻿import { headers } from "next/headers";
+﻿import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import type { Metadata } from "next";
@@ -6,10 +6,14 @@ import type { MenuCategory, MenuData, MenuDiscount, MenuItem } from "@/lib/menu"
 import PublicLocaleToggle from "@/components/public/PublicLocaleToggle";
 import { menuCopy } from "@/lib/public-copy";
 import { resolveRequestPublicLocale } from "@/lib/public-locale-server";
-import { resolveVerifiedDomainOwnerId } from "@/lib/domains/resolveDomainOwner";
+import { menuAccess } from "@/lib/server/menu-access";
+import { menuForGuest, menuPrice } from "@/lib/menu-pricing";
+import { cache } from "react";
 import { normalizeSlug } from "@/lib/slug";
 import { MenuOrderWidget } from "./MenuOrderWidget";
 import HorizontalScroller from "@/components/HorizontalScroller";
+import { verifiedTable } from "@/lib/server/table-code";
+import MenuSheet from "@/components/MenuSheet";
 import { MenuImage } from "@/components/MenuImage";
 
 export const dynamic = "force-dynamic";
@@ -23,29 +27,23 @@ function getPublicClient() {
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
 
-async function getMenu(slug: string) {
+const getMenu = cache(async (slug: string) => {
   const sb = getPublicClient();
   const { data } = await sb
     .from("qr_codes")
-    .select("title,short_slug,is_active,qr_type,dynamic_content,user_id")
-    .ilike("short_slug", slug)
+    .select("id,title,short_slug,is_active,qr_type,dynamic_content,user_id,password,expires_at")
+    .is("deleted_at", null)
+    .eq("short_slug", slug.toLowerCase())
     .maybeSingle();
-  return data as { title: string; short_slug: string; is_active: boolean; qr_type: string; dynamic_content: MenuData | null; user_id: string } | null;
-}
-
-// Bu sunucu birden fazla müşterinin custom domain'ini tek bir app instance'ına
-// proxy'liyor (nginx). İstek bir müşterinin kendi doğrulanmış domain'i
-// üzerinden geldiyse, sadece o domain'in sahibine ait QR gösterilebilir.
-async function assertDomainOwnership(qrUserId: string) {
-  const host = (await headers()).get("host");
-  const domainOwnerId = await resolveVerifiedDomainOwnerId(host, getPublicClient());
-  if (domainOwnerId && domainOwnerId !== qrUserId) notFound();
-}
+  if (!data || data.dynamic_content?.kind !== "menu") return null;
+  const access = await menuAccess(data, (await headers()).get("host"), await cookies());
+  return { id:data.id, slug: String(data.short_slug), access, menu: data.dynamic_content as MenuData };
+});
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const qr = await getMenu(slug);
-  const menu = qr?.dynamic_content;
+  const menu = qr?.access === "allowed" ? qr.menu : null;
   return { title: menu?.restaurantName ? `${menu.restaurantName} Menü` : "Menü" };
 }
 
@@ -100,38 +98,6 @@ function getProductLayout(menu: MenuData, template: MenuData["template"]) {
   return menu.productLayout ?? (template === "premium" ? "image-top" : "image-left");
 }
 
-function isDiscountActive(discount: MenuDiscount, now: Date) {
-  if (discount.active === false) return false;
-  if (discount.startDate && now < new Date(`${discount.startDate}T00:00:00`)) return false;
-  if (discount.endDate && now > new Date(`${discount.endDate}T23:59:59`)) return false;
-  return Number(String(discount.value).replace(",", ".")) > 0;
-}
-
-function priceNumber(price?: string) {
-  if (!price) return null;
-  const normalized = price.replace(/[^\d.,]/g, "").replace(",", ".");
-  const value = Number(normalized);
-  return Number.isFinite(value) ? value : null;
-}
-
-function matchingDiscount(menu: MenuData, category: MenuCategory, item: MenuItem, now: Date) {
-  const discounts = (menu.discounts ?? []).filter(discount => isDiscountActive(discount, now));
-  const candidates = discounts.filter(discount => {
-    if (discount.scope === "all") return true;
-    if (discount.scope === "category") return (discount.targetIds ?? []).includes(category.id);
-    return (discount.targetIds ?? []).includes(item.id);
-  });
-  return candidates[0] ?? null;
-}
-
-function discountedPrice(price: string | undefined, discount: MenuDiscount | null) {
-  const base = priceNumber(price);
-  if (base === null || !discount) return null;
-  const value = Number(String(discount.value).replace(",", "."));
-  const next = discount.type === "percent" ? base * (1 - value / 100) : base - value;
-  return Math.max(0, Math.round(next * 100) / 100);
-}
-
 function discountLabel(discount: MenuDiscount, locale: "tr" | "en") {
   return discount.type === "percent" ? `%${discount.value}` : locale === "tr" ? `${discount.value} indirim` : `${discount.value} off`;
 }
@@ -142,6 +108,7 @@ function ItemCard({
   menu,
   theme,
   compact,
+  now,
   layout,
   locale,
 }: {
@@ -150,12 +117,13 @@ function ItemCard({
   menu: MenuData;
   theme: ReturnType<typeof themeClasses>;
   compact?: boolean;
+  now: Date;
   layout: NonNullable<MenuData["productLayout"]>;
   locale: "tr" | "en";
 }) {
   const text = menuCopy[locale];
-  const discount = matchingDiscount(menu, category, item, new Date());
-  const nextPrice = discountedPrice(item.price, discount);
+  const { price, discount } = menuPrice(menu, category, item, now);
+  const nextPrice = discount ? price : null;
   const hasMedia = Boolean(item.image);
   const visibleInfo = menu.visibleProductInfo ?? {};
 
@@ -178,13 +146,13 @@ function ItemCard({
       <div className={compact ? "p-3" : "p-4"}>
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
-            <h3 className={`${compact ? "text-sm" : "text-base"} font-black`}>{item.name}</h3>
+            <h3 className={`${compact ? "text-sm" : "text-base"} font-semibold`}>{item.name}</h3>
             {visibleInfo.description !== false && item.description && <p className={`mt-1 text-sm leading-relaxed ${theme.muted}`}>{item.description}</p>}
           </div>
           {visibleInfo.price !== false && item.price && (
             <div className="shrink-0 text-right">
-              {nextPrice !== null && <p className="text-xs font-bold text-slate-400 line-through">{menu.currency}{item.price}</p>}
-              <p className={`text-base font-black ${nextPrice !== null ? theme.accent : ""}`}>{menu.currency}{nextPrice ?? item.price}</p>
+              {nextPrice !== null && <p className="text-xs font-bold text-slate-400 line-through">{item.price} {menu.currency}</p>}
+              <p className={`text-base font-black ${nextPrice !== null ? theme.accent : ""}`}>{nextPrice ?? item.price} {menu.currency}</p>
             </div>
           )}
         </div>
@@ -193,13 +161,14 @@ function ItemCard({
             {discount.name || text.discountFallback} · {discountLabel(discount, locale)}
           </span>
         )}
-        <button
+        {item.soldOut && <p>Bugün tükendi</p>}
+        {!item.soldOut && menu.ordersEnabled !== false && price !== null && <button
           type="button"
           data-menu-add={item.id}
-          className="mt-3 inline-flex rounded-xl bg-teal-600 px-3 py-2 text-xs font-black text-white shadow-sm"
+          className="mt-3 inline-flex rounded-xl bg-[#213c32] px-4 py-3 text-sm font-semibold text-white shadow-sm"
         >
           {text.addToCart}
-        </button>
+        </button>}
         {((visibleInfo.calories !== false && item.calories) || (visibleInfo.protein !== false && item.protein) || item.carbs || item.fat || item.allergens || (visibleInfo.preparationTime !== false && item.preparationTime) || (visibleInfo.spicyLevel !== false && item.spicyLevel) || (visibleInfo.vegan !== false && item.vegan) || (visibleInfo.vegetarian !== false && item.vegetarian) || (visibleInfo.glutenFree !== false && item.glutenFree) || (visibleInfo.isNew !== false && item.isNew) || (visibleInfo.popular !== false && item.popular) || (visibleInfo.chefRecommended !== false && item.chefRecommended)) && (
           <div className="mt-4 flex flex-wrap gap-2">
             {visibleInfo.calories !== false && item.calories && <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${theme.chip}`}>{item.calories} kcal</span>}
@@ -228,17 +197,30 @@ export default async function MenuPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ table?: string; lang?: string }>;
+  searchParams?: Promise<{ table?: string; lang?: string; seat?:string }>;
 }) {
   const { slug } = await params;
   const query = searchParams ? await searchParams : {};
   const locale = await resolveRequestPublicLocale(query?.lang);
   const qr = await getMenu(slug);
-  if (!qr || !qr.dynamic_content?.kind || qr.dynamic_content.kind !== "menu") notFound();
-  if (qr.is_active === false) redirect("/inactive");
-  await assertDomainOwnership(qr.user_id);
-
-  const menu = qr.dynamic_content;
+  if (!qr || qr.access === "missing") notFound();
+  if (qr.access === "protected") redirect("/protected/" + encodeURIComponent(qr.slug));
+  if (qr.access !== "allowed") redirect("/" + qr.access);
+  const tableParam=verifiedTable(qr.id,Number(query.table),qr.menu.tableCount||10,query.seat);
+  const menu = {...qr.menu, ordersEnabled:qr.menu.ordersEnabled!==false && !!tableParam};
+  const now = new Date();
+  const cart=menu.ordersEnabled && <MenuOrderWidget slug={qr.slug} seat={query.seat!} menu={menuForGuest(menu,now)} initialTable={tableParam} locale={locale}/>;
+  if (menu.presentation === "sheet") {
+    return (
+      <main lang={locale} className="sheet-page">
+        <article className="pub-proof">
+          {qr.menu.ordersEnabled!==false && !tableParam && <p className="dessert-discount">{locale==="en"?"Scan the QR on your table to order.":"Sipariş vermek için masanızdaki QR kodu okutun."}</p>}
+          <MenuSheet menu={menu} now={now} locale={locale} table={tableParam} />
+        </article>
+        {cart}
+      </main>
+    );
+  }
   const template = menu.template ?? "hero";
   const logoMode = getLogoMode(menu);
   const navStyle = getCategoryNavStyle(menu, template);
@@ -249,11 +231,6 @@ export default async function MenuPage({
   const categories = menu.categories.filter(category => category.name?.trim());
   const showLogo = Boolean(menu.logo && logoMode !== "hidden");
   const customBg = menu.theme !== "dark" && /^#([0-9a-f]{3}){1,2}$/i.test(menu.backgroundColor || "") ? menu.backgroundColor : undefined;
-  const parsedTable = Number(query?.table || 0);
-  const tableCount = Math.max(1, Math.min(999, Number(menu.tableCount || 10)));
-  const tableParam = Number.isInteger(parsedTable) && parsedTable > 0
-    ? (parsedTable <= tableCount ? parsedTable : 0)
-    : 0;
 
   return (
     <main lang={locale} className={`min-h-screen ${theme.page}`} style={customBg ? { backgroundColor: customBg } : undefined}>
@@ -266,7 +243,7 @@ export default async function MenuPage({
             {menu.coverImage ? (
               <MenuImage src={menu.coverImage} alt="" variant="cover" priority />
             ) : (
-              <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-teal-600 via-slate-900 to-violet-900" />
+              <div className="flex h-full w-full items-center justify-center bg-[#213c32]" />
             )}
           </div>
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
@@ -291,7 +268,7 @@ export default async function MenuPage({
                 priority
               />
             )}
-            <h1 className="text-3xl font-black tracking-tight text-white">{menu.restaurantName}</h1>
+            <h1 className="text-4xl font-serif italic tracking-tight text-white">{menu.restaurantName}</h1>
             {menu.subtitle && <p className="mt-2 text-sm font-semibold text-white/75">{menu.subtitle}</p>}
           </div>
         </header>
@@ -343,7 +320,7 @@ export default async function MenuPage({
                 {template !== "compact" && category.image && (
                   <MenuImage src={category.image} alt="" variant="category-icon" />
                 )}
-                <h2 className="text-xl font-black tracking-tight">{category.name}</h2>
+                <h2 className="text-2xl font-serif tracking-tight">{category.name}</h2>
               </div>
               <div className={template === "premium" ? "grid gap-3" : "space-y-3"}>
                 {category.items.filter((item) => item.name?.trim()).map((item) => (
@@ -352,6 +329,7 @@ export default async function MenuPage({
                     category={category}
                     item={item}
                     menu={menu}
+                    now={now}
                     theme={theme}
                     compact={template === "compact"}
                     layout={productLayout}
@@ -363,7 +341,7 @@ export default async function MenuPage({
           ))}
         </div>
       </section>
-      <MenuOrderWidget slug={qr.short_slug} menu={menu} initialTable={tableParam} locale={locale} />
+      {cart}
     </main>
   );
 }

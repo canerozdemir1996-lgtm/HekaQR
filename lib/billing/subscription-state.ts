@@ -53,6 +53,8 @@ export function resolveLifecycleStatus(
       return "active";
     case "subscription_paused":
       return "paused";
+    case "subscription_cancelled":
+      return "cancelled";
     case "subscription_expired":
       return "expired";
     default:

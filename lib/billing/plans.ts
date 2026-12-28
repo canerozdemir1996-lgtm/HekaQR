@@ -65,7 +65,7 @@ const STANDARD_CHECKOUT_PLAN_KEYS: readonly StandardCheckoutPlanKey[] = [
 export const CHECKOUT_PLAN_KEYS = Object.keys(CHECKOUT_PLAN_META) as CheckoutPlanKey[];
 
 export function isCheckoutPlanKey(value: string | null | undefined): value is CheckoutPlanKey {
-  return Boolean(value && value in CHECKOUT_PLAN_META);
+  return Boolean(value && Object.hasOwn(CHECKOUT_PLAN_META, value));
 }
 
 // Guard for the standard fixed-price checkout. Enterprise keys are rejected here
@@ -109,10 +109,6 @@ export function findCheckoutPlanKeyByVariantId(
 ): CheckoutPlanKey | null {
   if (variantId === null || variantId === undefined) return null;
   const normalized = String(variantId);
-  for (const [planKey, meta] of Object.entries(CHECKOUT_PLAN_META) as Array<[CheckoutPlanKey, CheckoutPlanMeta]>) {
-    if (env[meta.variantEnvKey]?.trim() === normalized) {
-      return planKey;
-    }
-  }
-  return null;
+  const matches = CHECKOUT_PLAN_KEYS.filter(key => env[CHECKOUT_PLAN_META[key].variantEnvKey]?.trim() === normalized);
+  return normalized && matches.length === 1 ? matches[0] : null;
 }
