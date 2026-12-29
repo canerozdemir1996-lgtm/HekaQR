@@ -1,0 +1,58 @@
+import { test, expect } from "@playwright/test";
+
+test("paste products on a phone with validation and no accidental publication", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 810 });
+  await page.goto("/qr-menu");
+  await page.getByRole("button", { name: "Sadece gerekli" }).click();
+  await page.getByLabel("İşletme adı").fill("Lokma");
+  await page.getByLabel("Kategori 1").fill("Tatlılar");
+  await page.getByText("Listeyi yapıştır", { exact: true }).click();
+  const input = page.getByLabel("Ürün ve fiyat listesi");
+  await input.fill("Kek 120\nKEK 135");
+  await expect(page.getByText(/2. satır · Bu ürün/)).toBeVisible();
+  await input.fill("Kek\t120\nTiramisu – 180,50 TL");
+  await expect(page.getByLabel("Eklenecek ürünler")).toContainText("180,5");
+  await page.getByRole("button", { name: "2 ürün ekle" }).click();
+  await expect(page.getByLabel("Ürün 1", { exact: true })).toHaveValue("Kek");
+  await expect(page.getByLabel("Ürün 2", { exact: true })).toHaveValue("Tiramisu");
+  await expect(page.getByLabel("Menü taslağı")).toContainText("Tiramisu");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+});
+
+test("quick notes, restored basket, table total and campaign preview", async ({ page, context }) => {
+  await page.goto("/demo/tatlici");
+  await page.getByRole("button", { name: "Sadece gerekli" }).click();
+  await expect(page.getByRole("heading", { name: "Siparişler" })).toBeVisible();
+  const guest = await context.newPage();
+  await guest.setViewportSize({ width: 375, height: 812 });
+  await guest.goto("/demo/tatlici?masa=1");
+  await guest.getByRole("button", { name: "San Sebastian sepete ekle" }).click();
+  await guest.getByLabel("Not ekle").fill("İki tabak");
+  const candle = guest.getByRole("button", { name: "Mum ekleyin" });
+  await candle.click();
+  await expect(guest.getByLabel("Not ekle")).toHaveValue("İki tabak · Mum ekleyin");
+  await candle.click();
+  await expect(guest.getByLabel("Not ekle")).toHaveValue("İki tabak");
+  await candle.click();
+  await guest.getByRole("button", { name: "San Sebastian artır" }).click();
+  await guest.reload();
+  await guest.getByRole("button", { name: /Sepet · 480/ }).click();
+  await expect(guest.getByLabel("Not ekle")).toHaveValue("İki tabak · Mum ekleyin");
+  expect(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  if (process.env.E2E_SHOTS) await guest.screenshot({ path: ".cache/guest-cart.png" });
+  await guest.getByRole("button", { name: /Siparişi Gönder · 480/ }).click();
+  await expect(page.getByText("İki tabak · Mum ekleyin")).toBeVisible();
+  await page.getByLabel("Masaya göre filtrele").selectOption("1");
+  await expect(page.locator(".cafe-table-summary")).toContainText("480 ₺");
+  await expect(page.locator(".ticket")).toHaveCount(1);
+  await guest.reload();
+  await expect(guest.getByRole("button", { name: /Sepet/ })).toContainText("0");
+  await page.getByRole("button", { name: "Kampanyalar" }).click();
+  await page.getByRole("button", { name: "%20" }).click();
+  await page.getByRole("button", { name: "7 gün", exact: true }).click();
+  await expect(page.locator(".cafe-price-example")).toContainText("192 ₺");
+  await expect(page.getByLabel("Bitiş")).not.toHaveValue("");
+  await page.setViewportSize({ width: 375, height: 812 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  if (process.env.E2E_SHOTS) await page.screenshot({ path: ".cache/campaign-preview.png" });
+});

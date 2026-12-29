@@ -11,6 +11,7 @@ import { createQrCode, updateQrCode, type QrCode } from "@/lib/supabase";
 import { EMPTY_MENU_DATA, type MenuCategory, type MenuData, type MenuItem } from "@/lib/menu";
 import { webAddress } from "@/lib/instant-code";
 import MenuSheet from "@/components/MenuSheet";
+import MenuPaste from "./MenuPaste";
 import { priceNumber } from "@/lib/menu-pricing";
 import { withNextParam } from "@/lib/auth-redirect";
 import { getPublicAppOrigin } from "@/lib/publicOrigin";
@@ -103,10 +104,17 @@ export default function QrEditor({
       setProcessing("");
     }
   }
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || processing) return;
     setError("");
+    const pending = event.currentTarget.querySelector<HTMLTextAreaElement>("[data-unmerged-products]");
+    if (pending) {
+      const box = pending.closest("details");
+      if (box) box.open = true;
+      pending.focus();
+      return setError("Yapıştırdığın listeyi kategoriye ekle veya listeyi temizle.");
+    }
     const name = (isMenu ? menu.restaurantName : title).trim();
     if (!name) return setError("Bir ad gir.");
     if (!isMenu && !webAddress(url)) return setError("Geçerli bir web adresi gir.");
@@ -214,7 +222,7 @@ export default function QrEditor({
                 <input
                   required
                   maxLength={120}
-                  placeholder="Örn. Ada Mutfak"
+                    placeholder="Örn. Dilim Pastanesi"
                   value={menu.restaurantName}
                   onChange={(e) => patch({ restaurantName: e.target.value })}
                 />
@@ -224,7 +232,7 @@ export default function QrEditor({
                   Kısa açıklama
                   <input
                     maxLength={180}
-                    placeholder="İsteğe bağlı"
+                    placeholder="Örn. Günlük tatlılar ve taze kahve"
                     value={menu.subtitle ?? ""}
                     onChange={(e) => patch({ subtitle: e.target.value })}
                   />
@@ -269,7 +277,7 @@ export default function QrEditor({
                       Kategori {index + 1}
                       <input
                         required
-                        placeholder="Örn. Kahvaltı"
+                        placeholder={index === 0 ? "Örn. Tatlılar" : "Örn. İçecekler"}
                         value={group.name}
                         maxLength={80}
                         onChange={(e) => category(group.id, { name: e.target.value })}
@@ -289,6 +297,7 @@ export default function QrEditor({
                       </button>
                     )}
                   </div>
+                  <MenuPaste group={group} currency={menu.currency} append={items => category(group.id, { items })} />
                   {group.items.map((row, n) => (
                     <div key={row.id} className="pub-product">
                       <div className="pub-line">
@@ -296,7 +305,7 @@ export default function QrEditor({
                           Ürün {n + 1}
                           <input
                             required
-                            placeholder="Ürün adı"
+                            placeholder="Örn. San Sebastian"
                             maxLength={120}
                             value={row.name}
                             onChange={(e) => item(group, row.id, { name: e.target.value })}
@@ -308,7 +317,7 @@ export default function QrEditor({
                             required
                             inputMode="decimal"
                             maxLength={15}
-                            placeholder="0,00"
+                            placeholder="185,50"
                             value={row.price ?? ""}
                             onChange={(e) => item(group, row.id, { price: e.target.value })}
                           />
@@ -328,7 +337,7 @@ export default function QrEditor({
                       </div>
                       <input
                         aria-label="Ürün açıklaması"
-                        placeholder="İçindekiler veya açıklama"
+                        placeholder="Örn. Çikolata soslu, tek dilim"
                         maxLength={500}
                         value={row.description ?? ""}
                         onChange={(e) => item(group, row.id, { description: e.target.value })}

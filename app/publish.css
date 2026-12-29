@@ -700,6 +700,30 @@ html[data-theme] .pub-auth .login-input {
   min-width: 0;
   gap: 20px;
 }
+.pub-paste {
+  background: #f3f6ef;
+  padding: 12px 14px;
+  border-radius: 14px;
+  min-width: 0;
+}
+.pub-paste summary, .pub-paste li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+  color: #214332;
+}
+.pub-paste summary { cursor: pointer; font-weight: 650; }
+.pub-paste summary::after { content: "+"; margin-left: auto; }
+.pub-paste[open] summary::after { content: "−"; }
+.pub-paste p { font-size: 13px; line-height: 1.5; margin: 10px 0; }
+.pub-paste [role="alert"] { color: #962e21; }
+.pub-paste textarea { background: white; resize: vertical; width: 100%; min-width: 0; }
+.pub-paste ul { max-height: 170px; overflow: auto; }
+.pub-paste li { justify-content: space-between; border-bottom: 1px solid #d9e1d3; padding: 7px 0; }
+.pub-paste li span { overflow-wrap: anywhere; }
+.pub-paste li b { white-space: nowrap; }
+.pub-paste .pub-actions { margin-top: 12px; flex-wrap: wrap; }
 .pub-line {
   align-items: end;
   gap: 10px;

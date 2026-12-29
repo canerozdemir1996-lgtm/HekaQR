@@ -7,11 +7,29 @@ import type { MenuOrder, MenuData } from "../lib/menu";
 import { menuPrice, buildOrderItems } from "../lib/menu-pricing";
 import { menuSchema } from "../lib/schemas/menu";
 import { orderTopic, notifyOrderPanel } from "../lib/server/order-signal";
+import { pastedItems, quickNotes } from "../lib/menu-entry";
 import { tableCode, verifiedTable } from "../lib/server/table-code";
 
 const owner = "b6000000-1234-4144-b123-000000000002";
 const shop = "b6000000-1234-4144-b123-000000000001";
 const now = "2026-12-26T21:05:00.000Z";
+test("menu paste accepts spreadsheet rows and Turkish prices and explains bad lines", () => {
+  const input = "San Sebastian\t240\r\nLimonata 85,50\nKutu – 1.250,90 TL\nÇay;40";
+  const result = pastedItems(input, [], 10, "₺");
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(result.rows.map(row => row.price), ["240", "85,5", "1250,9", "40"]);
+  assert.equal(result.rows[2].name, "Kutu");
+  const bad = pastedItems("Pasta -90\nAyran\nÇAY 50\nKek 55\nKek 60\nSüt 40", ["Çay"], 1, "₺");
+  assert.equal(bad.errors.length, 5);
+  assert.deepEqual(bad.rows, [{ name: "Kek", price: "55" }]);
+  assert.equal(pastedItems("Fıstık 20 TL", [], 1, "€").errors.length, 1);
+});
+test("quick order notes match the selected items and language", () => {
+  assert.ok(quickNotes(["Türk kahvesi"], "tr").includes("Şekersiz"));
+  assert.ok(quickNotes(["San Sebastian"], "tr").includes("Mum ekleyin"));
+  assert.ok(quickNotes(["Limonata"], "en").includes("No ice"));
+  assert.ok(!quickNotes(["Çay"], "tr").includes("Mum ekleyin"));
+});
 const order: MenuOrder = {
   id: owner,
   tableNo: 2,

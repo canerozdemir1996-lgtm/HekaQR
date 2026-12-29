@@ -21,18 +21,46 @@ export function Queue({
   busy: boolean;
 }) {
   const [history, setHistory] = useState(false);
+  const [filter, setFilter] = useState(0);
   const open = orders.filter((o) => o.status !== "cancelled" && !o.paidAt);
+  const tables = [...new Set(open.map(o => o.tableNo))].sort((a, b) => a - b);
+  const table = tables.includes(filter) ? filter : 0;
+  const visible = table ? open.filter(o => o.tableNo === table) : open;
+  const totals = new Map<string, number>();
+  for (const order of visible) {
+    totals.set(order.currency, (totals.get(order.currency) || 0) + Math.round(order.subtotal * 100));
+  }
   const historyRows = orders.filter((o) => o.paidAt || o.status === "cancelled").slice(0, 40);
   return (
     <>
+      <div className="cafe-queue-tools">
       <div className="cafe-switch">
-        <button aria-pressed={!history} onClick={() => setHistory(false)}>
+        <button aria-pressed={!history} onClick={() => { setHistory(false); setFilter(0); }}>
           Açık siparişler · {open.length}
         </button>
         <button aria-pressed={history} onClick={() => setHistory(true)}>
           Son kapananlar
         </button>
       </div>
+      {!history && !!tables.length && (
+        <div className="cafe-table-summary">
+          <select aria-label="Masaya göre filtrele" value={table} onChange={e => setFilter(Number(e.target.value))}>
+            <option value={0}>Tüm masalar</option>
+            {tables.map(n => <option key={n} value={n}>Masa {n}</option>)}
+          </select>
+          <div aria-live="polite">
+            <span>{table ? visible.length + " sipariş" : tables.length + " masa"} · Açık tutar</span>
+            <strong>{[...totals].map(([currency, cents]) => money(cents / 100, currency)).join(" + ")}</strong>
+          </div>
+          {!!table && <button type="button" onClick={() => setFilter(0)}>Tümünü göster</button>}
+        </div>
+      )}
+      </div>
+      {!history && !!table && open.some(o => o.tableNo !== table && o.status === "new") && (
+        <button className="cafe-btn cafe-other-orders" onClick={() => setFilter(0)}>
+          Diğer masalarda yeni sipariş var · Tümünü göster
+        </button>
+      )}
       {history ? (
         <section className="cafe-box">
           {!historyRows.length && <p>Henüz kapanan sipariş yok.</p>}
@@ -59,7 +87,7 @@ export function Queue({
       ) : (
         <div className="cafe-board">
           {columns.map(([key, title, cta, action]) => {
-            const rows = open
+            const rows = visible
               .filter((o) => o.status === key)
               .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
             return (

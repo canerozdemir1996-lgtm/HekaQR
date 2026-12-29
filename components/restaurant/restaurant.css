@@ -230,6 +230,39 @@
   color: var(--pine);
   box-shadow: 0 1px 3px #18282115;
 }
+.cafe-queue-tools, .cafe-table-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.cafe-queue-tools { justify-content: space-between; margin-bottom: 24px; }
+.cafe-queue-tools .cafe-switch { margin: 0; }
+.cafe-table-summary select {
+  border: 1px solid #cbd5cd;
+  border-radius: 10px;
+  background: white;
+  padding: 10px;
+  color: #21392e;
+  font-size: 14px;
+}
+.cafe-table-summary span, .cafe-table-summary strong { display: block; }
+.cafe-table-summary span { font-size: 12px; color: #50645a; }
+.cafe-table-summary strong { color: var(--pine); font-size: 17px; font-variant-numeric: tabular-nums; }
+.cafe-table-summary button { font-size: 13px; text-decoration: underline; }
+.cafe-btn.cafe-other-orders { background: #fff0cf; margin-bottom: 16px; }
+.cafe-presets { display: flex; gap: 6px; flex-wrap: wrap; }
+.cafe-presets button {
+  color: #254134;
+  background: #f0f3eb;
+  padding: 8px 13px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+.cafe-presets button[aria-pressed="true"] { background: #203d32; color: #fff; }
+.cafe-form .cafe-price-example { margin: 0; font-size: 14px; color: var(--pine); overflow-wrap: anywhere; }
+.cafe-form .cafe-price-example strong { font-weight: 700; }
 .cafe-board,
 .cafe-pair,
 .tables-grid,

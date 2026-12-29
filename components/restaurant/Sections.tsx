@@ -7,7 +7,7 @@ import type { MenuData, MenuDiscount, MenuOrder } from "@/lib/menu";
 import { day, money, range, report, type Shop, type Report } from "@/lib/restaurant";
 import { readDemo } from "@/lib/restaurant-demo";
 import { createCode, downloadCode } from "@/lib/instant-code";
-import { priceNumber } from "@/lib/menu-pricing";
+import { menuPrice, priceNumber } from "@/lib/menu-pricing";
 import { request } from "./request";
 
 type Edit = { busy: boolean; update: (menu: MenuData) => Promise<void> };
@@ -127,7 +127,19 @@ export function Campaigns({ menu, update, busy }: Edit & { menu: MenuData }) {
   const [target, setTarget] = useState("all");
   const [kind, setKind] = useState<"percent" | "amount">("percent");
   const [start, setStart] = useState(() => day(new Date()));
+  const [end, setEnd] = useState("");
+  const [value, setValue] = useState("");
   const [issue, setIssue] = useState("");
+  const group = menu.categories.find(c => target === "all" || target === "c:" + c.id || c.items.some(p => target === "i:" + p.id));
+  const example = group?.items.find(p => target.startsWith("i:") ? target === "i:" + p.id : !p.soldOut);
+  const discount = priceNumber(value);
+  const price = group && example && discount && (kind !== "percent" || discount <= 100)
+    ? menuPrice({ ...menu, discounts: [{ id: "preview", name: "", type: kind, value, scope: "all" }] }, group, example, new Date()).price
+    : null;
+  function lastDay(span: number) {
+    const date = Date.parse(start + "T00:00:00Z");
+    return Number.isFinite(date) ? new Date(date + (span - 1) * 86400000).toISOString().slice(0, 10) : "";
+  }
   function save(data: FormData) {
     const raw = String(data.get("value") || "");
     const n = priceNumber(raw),
@@ -184,7 +196,7 @@ export function Campaigns({ menu, update, busy }: Edit & { menu: MenuData }) {
             İndirim
             <select
               value={kind}
-              onChange={(e) => setKind(e.target.value === "percent" ? "percent" : "amount")}
+              onChange={(e) => { setKind(e.target.value === "percent" ? "percent" : "amount"); setValue(""); }}
             >
               <option value="percent">Yüzde (%)</option>
               <option value="amount">Tutar ({menu.currency})</option>
@@ -192,9 +204,19 @@ export function Campaigns({ menu, update, busy }: Edit & { menu: MenuData }) {
           </label>
           <label>
             Değer
-            <input name="value" inputMode="decimal" maxLength={10} required placeholder="10" />
+            <input name="value" inputMode="decimal" maxLength={10} required placeholder="10" value={value} onChange={e => setValue(e.target.value)} />
           </label>
         </div>
+        <div className="cafe-presets">
+          {(kind === "percent" ? ["10","15","20"] : ["10","25","50"]).map(n => (
+            <button key={n} type="button" aria-pressed={value === n} onClick={() => setValue(n)}>
+              {kind === "percent" ? "%" + n : n + " " + menu.currency}
+            </button>
+          ))}
+        </div>
+        {price !== null && example && <p className="cafe-price-example">
+          {example.name} · <s>{money(priceNumber(example.price)!, menu.currency)}</s> → <strong>{money(price, menu.currency)}</strong>
+        </p>}
         <div className="cafe-two">
           <label>
             Başlangıç
@@ -202,8 +224,14 @@ export function Campaigns({ menu, update, busy }: Edit & { menu: MenuData }) {
           </label>
           <label>
             Bitiş
-            <input type="date" name="end" required min={start} />
+            <input type="date" name="end" required min={start} value={end} onChange={e => setEnd(e.target.value)} />
           </label>
+        </div>
+        <div className="cafe-presets">
+          {[1, 7, 30].map(span => (
+            <button key={span} type="button" disabled={!start} aria-pressed={!!end && end === lastDay(span)}
+              onClick={() => setEnd(lastDay(span))}>{span} gün</button>
+          ))}
         </div>
         {issue && <p role="alert">{issue}</p>}
         <button className="cafe-btn dark" disabled={busy}>

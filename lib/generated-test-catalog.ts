@@ -498,6 +498,8 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     "file": "tests/restaurant.test.ts",
     "type": "unit",
     "tests": [
+      "menu paste accepts spreadsheet rows and Turkish prices and explains bad lines",
+      "quick order notes match the selected items and language",
       "signed table links bind shop, table and configured range",
       "service state changes, paid tickets are final, report dates are Istanbul-local",
       "a campaign price is enforced by the server and sold out products cannot be ordered",
