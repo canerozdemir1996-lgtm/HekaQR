@@ -126,6 +126,15 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     ]
   },
   {
+    "file": "tests/contact-card.test.ts",
+    "type": "unit",
+    "tests": [
+      "A contact keeps Turkish characters, escapes field separators and folds UTF-8 safely",
+      "Profiles normalize phone numbers and handles and preserve complete URLs",
+      "Publishing needs a name and valid data for all contact fields"
+    ]
+  },
+  {
     "file": "tests/contact-upload.test.ts",
     "type": "unit",
     "tests": [
@@ -191,6 +200,14 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     ]
   },
   {
+    "file": "tests/e2e/card-and-slip.spec.ts",
+    "type": "e2e",
+    "tests": [
+      "Contact QR exports and plan details at \" + width, async ({page}) => { await page.setViewportSize({width, height:900}); await page.goto(\"/\"); await page.getByRole(\"button",
+      "Print just one table ticket and reprint it from history"
+    ]
+  },
+  {
     "file": "tests/e2e/exam-plan.spec.ts",
     "type": "e2e",
     "tests": [
@@ -204,6 +221,14 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     "type": "e2e",
     "tests": [
       "guest can preview six product photos, replace and remove one before signing in"
+    ]
+  },
+  {
+    "file": "tests/e2e/menu-shortcuts.spec.ts",
+    "type": "e2e",
+    "tests": [
+      "paste products on a phone with validation and no accidental publication",
+      "quick notes, restored basket, table total and campaign preview"
     ]
   },
   {

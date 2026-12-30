@@ -47,10 +47,8 @@ export interface PlanLimits {
   max_api_requests_per_month: number | null;
 }
 
-// max_menu_qr / max_vcard_pages / max_white_label_domains default to -1 on every
-// static tier: these per-type caps are only enforced for Enterprise customers
-// via their purchased snapshot (applyEnterpriseLimits). -1 means "no extra
-// sub-limit" so Free/Starter/Pro/VIP behaviour is unchanged.
+// Standard plans include per-type menu and card caps. Enterprise customers
+// may have custom caps in their purchased snapshot. -1 means no extra cap.
 export const PLAN_LIMITS: Record<PlanKey, PlanLimits> = {
   free: {
     max_qr: 3,

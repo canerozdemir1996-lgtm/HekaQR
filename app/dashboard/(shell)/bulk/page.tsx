@@ -1,5 +1,5 @@
-import { redirect } from "next/navigation";
+import { BulkSection } from "@/components/BulkSection";
 
 export default function BulkPage() {
-  redirect("/dashboard/qrcodes/new?mode=bulk");
+  return <BulkSection isDark={false}/>;
 }

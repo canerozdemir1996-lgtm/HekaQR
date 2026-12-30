@@ -223,10 +223,15 @@ export default function InstantQrGenerator({ en = false }: { en?: boolean }) {
           </p>
         )}
         {mode === "url" ? (
-          <Link className="pub-dynamic" href="/dashboard/qrcodes/new">
+          <Link className="pub-dynamic" href="/dashboard/qrcodes/new?draft=link" onClick={() => {
+            try {
+              if (data) sessionStorage.setItem("qrpublish.link", JSON.stringify({ url:data, color, round, time:Date.now() }));
+              else sessionStorage.removeItem("qrpublish.link");
+            } catch { /* The editor still opens with a blank form. */ }
+          }}>
             {en
-              ? "Need to change the link later? Create a dynamic QR"
-              : "Bağlantı sonradan değişecekse dinamik QR oluştur"}{" "}
+              ? "Save in a folder or create a dynamic QR"
+              : "Klasöre kaydet veya dinamik QR oluştur"}{" "}
             <ArrowUpRight size={15} />
           </Link>
         ) : (

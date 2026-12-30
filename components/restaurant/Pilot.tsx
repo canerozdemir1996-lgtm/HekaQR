@@ -376,7 +376,7 @@ export default function Pilot({
             {notice} ×
           </button>
         )}
-        {tab === "orders" && <Queue orders={orders} change={change} now={now} busy={busy} />}
+        {tab === "orders" && <Queue orders={orders} change={change} now={now} busy={busy} restaurant={menu.restaurantName} demo={demo} />}
         {tab === "tables" && (
           <Tables key={shop.updated_at} shop={shop} update={update} busy={busy} demo={demo} />
         )}

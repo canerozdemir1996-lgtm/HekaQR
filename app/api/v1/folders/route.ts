@@ -24,7 +24,7 @@ export async function POST(req: NextRequest) {
 
   const payload = await req.json();
   const name = String(payload.name ?? "").trim();
-  if (!name) return NextResponse.json({ error: "Klasör adı gerekli." }, { status: 400 });
+  if (!name || name.length > 80) return NextResponse.json({ error: "1–80 karakterlik bir klasör adı girin." }, { status: 400 });
 
   try {
     await assertCanCreateFolder(auth.userId);

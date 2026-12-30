@@ -10,7 +10,7 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
   const { id } = await routeParams(context);
   const payload = await req.json();
   const name = String(payload.name ?? "").trim();
-  if (!name) return NextResponse.json({ error: "Klasör adı gerekli." }, { status: 400 });
+  if (!name || name.length > 80) return NextResponse.json({ error: "1–80 karakterlik bir klasör adı girin." }, { status: 400 });
 
   const { error } = await sbAdmin()
     .from("qr_folders")

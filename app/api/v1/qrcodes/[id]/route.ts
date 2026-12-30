@@ -11,6 +11,8 @@ import { buildApiQrPngUrl } from "@/lib/utils/urlBuilder";
 import { managedQrRedirectStatus, resolveQrMode, supportsQrMode } from "@/lib/qr-capabilities";
 import { menuSchema } from "@/lib/schemas/menu";
 import { webAddress } from "@/lib/instant-code";
+import { ownsFolder } from "@/lib/server/folder-access";
+import { contactCardSchema } from "@/lib/schemas/contact-card";
 import { staticQrTargetChanged } from "@/lib/qr-edit";
 
 export const dynamic = "force-dynamic";
@@ -198,6 +200,13 @@ export async function PUT(req: NextRequest, context: { params: Promise<{ id: str
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
+  if (payload.folder_id !== undefined && (existing.user_id !== auth.userId ||
+      (payload.folder_id !== null && !(await ownsFolder(sb, auth.userId, payload.folder_id))))) {
+    return NextResponse.json({ error: "Klasör erişimi yok." }, { status: 403 });
+  }
+  if (existing.qr_type === "vcard" && payload.vcard_data !== undefined && !contactCardSchema.safeParse(payload.vcard_data).success) {
+    return NextResponse.json({ error: "Kartvizit bilgilerini ve bağlantılarını kontrol edin." }, { status: 400 });
+  }
   const existingQrMode = resolveQrMode(existing).mode;
   if (existing.qr_type === "menu" && payload.dynamic_content !== undefined && !menuSchema.safeParse(payload.dynamic_content).success) {
     return NextResponse.json({ error: "Menü içeriğini, ürünleri ve fiyatları kontrol edin." }, { status: 400 });

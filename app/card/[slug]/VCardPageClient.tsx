@@ -1,4 +1,5 @@
 ﻿"use client";
+import { generateVCF, profileUrl } from "@/lib/contact-card";
 import Link from "next/link";
 import { useState } from "react";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -54,6 +55,7 @@ export type VCardBlock =
   | { id: string; type: "map"; title?: string; query: string };
 
 interface Props {
+  preview?: boolean;
   qr: { id: string; title: string; short_slug: string; vcard_data: VCardData };
 }
 
@@ -138,24 +140,6 @@ function LeadCaptureForm({ qrId, d, t, accent }: { qrId: string; d: VCardData; t
 }
 
 // VCF generator
-function generateVCF(d: VCardData): string {
-  const lines = ["BEGIN:VCARD","VERSION:3.0",
-    `FN:${d.firstName} ${d.lastName}`.trim(),
-    `N:${d.lastName};${d.firstName};;;`];
-  if (d.title)    lines.push(`TITLE:${d.title}`);
-  if (d.company)  lines.push(`ORG:${d.company}${d.department ? `;${d.department}` : ""}`);
-  if (d.phone)    lines.push(`TEL;TYPE=CELL:${d.phone}`);
-  if (d.phone2)   lines.push(`TEL;TYPE=WORK:${d.phone2}`);
-  if (d.email)    lines.push(`EMAIL;TYPE=WORK:${d.email}`);
-  if (d.email2)   lines.push(`EMAIL;TYPE=HOME:${d.email2}`);
-  if (d.website)  lines.push(`URL:${d.website}`);
-  if (d.linkedin) lines.push(`URL;TYPE=linkedin:${d.linkedin.startsWith("http") ? d.linkedin : "https://linkedin.com/in/"+d.linkedin}`);
-  if (d.city || d.country) lines.push(`ADR;TYPE=WORK:;;${d.address??""};${d.city??""};  ;${d.country??""}`);
-  if (d.bio)      lines.push(`NOTE:${d.bio}`);
-  lines.push("END:VCARD");
-  return lines.join("\r\n");
-}
-
 const SOCIAL = [
   { key:"linkedin",  Icon:Linkedin,      color:"#0A66C2", label:"LinkedIn",  prefix:"https://linkedin.com/in/" },
   { key:"instagram", Icon:Instagram,     color:"#E1306C", label:"Instagram", prefix:"https://instagram.com/" },
@@ -250,7 +234,7 @@ function getTheme(template: Template, accent: string, cover: string) {
                 row:"rgba(255,255,255,0.06)", rowH:"rgba(255,255,255,0.1)",
                 btn:"rgba(255,255,255,0.15)", btnT:"#fff",
                 social_bg:"rgba(255,255,255,0.1)", social_c:"#fff", social_b:"rgba(255,255,255,0.15)" },
-    executive:{ page:"#e8edf3", card:"#ffffff",      cover:"#111827", coverText:"#fff",
+    executive:{ page:"#eef2ec", card:"#ffffff",      cover:c, coverText:"#fff",
                 name:"#111827", role:"#4b5563", co:"#6b7280",
                 text:"#1f2937", sub:"#9ca3af",  border:"#e5e7eb", row:"#f8fafc", rowH:"#eef2f7",
                 btn:a,          btnT:"#fff",    social_bg:`${a}12`, social_c:a, social_b:`${a}24` },
@@ -266,15 +250,15 @@ function getTheme(template: Template, accent: string, cover: string) {
                 name:"#f8fafc", role:"#cbd5e1", co:"#94a3b8",
                 text:"#dbeafe", sub:"#64748b",  border:"#1e293b", row:"#111c2f", rowH:"#17243a",
                 btn:a,          btnT:"#fff",    social_bg:`${a}20`, social_c:"#dbeafe", social_b:`${a}35` },
-    soft:     { page:"#f7f3ff", card:"#ffffff",      cover:"#ede9fe", coverText:"#312e81",
-                name:"#1f2937", role:"#6b7280", co:"#8b5cf6",
-                text:"#374151", sub:"#a78bfa",  border:"#ede9fe", row:"#fbfaff", rowH:"#f5f3ff",
-                btn:a,          btnT:"#fff",    social_bg:"#f5f3ff", social_c:a, social_b:"#ddd6fe" },
+    soft:     { page:"#f6f2ed", card:"#ffffff",      cover:a+"22", coverText:c,
+                name:"#1f2937", role:"#6b7280", co:a,
+                text:"#374151", sub:"#70655d",  border:a+"22", row:"#fffbf8", rowH:a+"0f",
+                btn:a,          btnT:"#fff",    social_bg:a+"10", social_c:a, social_b:a+"33" },
   };
   return themes[template] || themes.modern;
 }
 
-export default function VCardPageClient({ qr }: Props) {
+export default function VCardPageClient({ qr, preview = false }: Props) {
   const publicHost = getPublicAppOrigin(typeof window !== "undefined" ? window.location.origin : undefined).replace(/^https?:\/\//, "");
   const d = qr.vcard_data;
   const tmpl: Template = d.template || "modern";
@@ -286,7 +270,7 @@ export default function VCardPageClient({ qr }: Props) {
     executive: { coverH: 112, avatar: 82, radius: 18, left: "82px", align: "left" as const, identityTop: 52, contact: "lined" },
     portrait: { coverH: 250, avatar: 96, radius: 24, left: "50%", align: "center" as const, identityTop: 62, contact: "list" },
     clean: { coverH: 82, avatar: 88, radius: 999, left: "50%", align: "center" as const, identityTop: 62, contact: "flat" },
-    brand: { coverH: 166, avatar: 88, radius: 24, left: "calc(100% - 78px)", align: "left" as const, identityTop: 28, contact: "grid" },
+    brand: { coverH: 166, avatar: 88, radius: 24, left: "calc(100% - 78px)", align: "left" as const, identityTop: 58, contact: "grid" },
   };
   const layout = layouts[tmpl] ?? layouts.modern!;
 
@@ -324,12 +308,12 @@ export default function VCardPageClient({ qr }: Props) {
   ].filter(Boolean) as { icon:React.ReactNode; label:string; val:string; href:string }[];
 
   const socialItems = SOCIAL.filter(s => String(d[s.key as keyof VCardData] ?? "").trim());
-  const blocks = Array.isArray(d.blocks) ? d.blocks : null;
+  const blocks = Array.isArray(d.blocks) && d.blocks.length ? d.blocks : null;
 
   return (
-    <main style={{ minHeight:"100vh", width:"100%", maxWidth:"100vw", overflowX:"hidden", background:t.page, fontFamily:"'Inter',system-ui,sans-serif", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-start", paddingInline:"max(0px, env(safe-area-inset-left))" }}>
-      <div style={{ width:"min(100%, 420px)", maxWidth:"100vw", minWidth:0, minHeight:"100vh", display:"flex", flexDirection:"column",
-        overflow:"hidden", background:t.card, border:`1px solid ${t.border}`, boxShadow:"0 25px 60px rgba(0,0,0,0.4)" }}>
+    <div className={preview ? "card-visual" : "card-visual card-live"} style={{ overflowWrap:"anywhere", minHeight:preview ? undefined : "100dvh", width:"100%", maxWidth:"100vw", overflowX:"hidden", background:t.page, fontFamily:"'Inter',system-ui,sans-serif", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"flex-start", paddingInline:"max(0px, env(safe-area-inset-left))" }}>
+      <div style={{ width:"min(100%, 420px)", maxWidth:"100vw", minWidth:0, display:"flex", flexDirection:"column",
+        overflow:"hidden", background:t.card, border:`1px solid ${t.border}`, boxShadow:"0 16px 50px rgba(14,34,26,0.09)" }}>
 
         {/* Cover + Avatar */}
         <div style={{ position:"relative", height:layout.coverH,
@@ -367,7 +351,7 @@ export default function VCardPageClient({ qr }: Props) {
 
         {/* Identity */}
         <div style={{ paddingTop:layout.identityTop, paddingBottom:"20px", paddingLeft:"24px", paddingRight:"24px", textAlign:layout.align }}>
-          <h1 style={{ fontSize:"22px", fontWeight:900, color:t.name, margin:0 }}>{fullName}</h1>
+          <h1 style={{ fontSize:"25px", lineHeight:1.23, letterSpacing:"-.04em", fontWeight:680, color:t.name, margin:0 }}>{fullName}</h1>
           {d.title && <p style={{ fontSize:"14px", color:t.role, marginTop:"4px", fontWeight:500 }}>{d.title}</p>}
           {(d.company?.trim() || d.department?.trim()) && (
             <div style={{ display:"flex", alignItems:"center", justifyContent:layout.align === "center" ? "center" : "flex-start", gap:"6px", marginTop:"8px" }}>
@@ -388,11 +372,11 @@ export default function VCardPageClient({ qr }: Props) {
               alignItems:"center", justifyContent:"center", gap:"8px", transition:"opacity .15s" }}
             onMouseEnter={e=>(e.currentTarget.style.opacity=".85")}
             onMouseLeave={e=>(e.currentTarget.style.opacity="1")}>
-            {saved ? <><Check size={17}/> Rehbere Kaydedildi!</> : <><Download size={17}/> Rehbere Kaydet</>}
+            {saved ? <><Check size={17}/> Kişi dosyası indirildi</> : <><Download size={17}/> Rehbere Kaydet</>}
           </button>
         </div>
 
-        {d.leadCaptureEnabled && (
+        {!preview && d.leadCaptureEnabled && (
           <div style={{ paddingLeft:"20px", paddingRight:"20px", paddingBottom:"16px" }}>
             <LeadCaptureForm qrId={qr.id} d={d} t={t} accent={accent} />
           </div>
@@ -449,7 +433,7 @@ export default function VCardPageClient({ qr }: Props) {
                       <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
                         {socialItems.map(s => {
                           const val = d[s.key as keyof VCardData] as string;
-                          const href = val?.startsWith("http") ? val : s.prefix + val;
+                          const href = profileUrl(s.key, s.prefix, val);
                           return (
                             <a key={s.key} href={href} target="_blank" rel="noreferrer" aria-label={`${s.label} profilini aç`}
                               style={{ display:"flex", alignItems:"center", gap:"7px", maxWidth:"100%", minWidth:0, overflow:"hidden", padding:"8px 14px",
@@ -552,7 +536,7 @@ export default function VCardPageClient({ qr }: Props) {
                       marginBottom:"6px", textDecoration:"none", transition:"background .12s" }}
                     onMouseEnter={e=>(e.currentTarget.style.background=t.rowH)}
                     onMouseLeave={e=>(e.currentTarget.style.background=t.row)}>
-                    <WebsiteIcon url={ws.url} iconUrl={ws.iconUrl} accent={accent} />
+                    {preview ? <Globe size={18}/> : <WebsiteIcon url={ws.url} iconUrl={ws.iconUrl} accent={accent} />}
                     <div style={{ flex:1, minWidth:0 }}>
                       <p style={{ fontSize:"10px", fontWeight:700, textTransform:"uppercase", letterSpacing:".07em", color:t.sub, margin:0 }}>{ws.label || "Website"}</p>
                       <p style={{ fontSize:"13px", fontWeight:600, color:t.text, margin:0, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{websiteHost(ws.url) || ws.url.replace(/^https?:\/\//,"")}</p>
@@ -570,7 +554,7 @@ export default function VCardPageClient({ qr }: Props) {
                 <div style={{ display:"flex", flexWrap:"wrap", gap:"8px" }}>
                   {socialItems.map(s => {
                     const val = d[s.key as keyof VCardData] as string;
-                    const href = val?.startsWith("http") ? val : s.prefix + val;
+                    const href = profileUrl(s.key, s.prefix, val);
                     return (
                       <a key={s.key} href={href} target="_blank" rel="noreferrer" aria-label={`${s.label} profilini aç`}
                         style={{ display:"flex", alignItems:"center", gap:"7px", maxWidth:"100%", minWidth:0, overflow:"hidden", padding:"8px 14px",
@@ -598,6 +582,6 @@ export default function VCardPageClient({ qr }: Props) {
           </p>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

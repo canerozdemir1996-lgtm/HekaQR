@@ -5,8 +5,8 @@ import { isLemonCheckoutConfigured } from "@/lib/billing/lemon-squeezy";
 
 export const dynamic = "force-dynamic";
 export const metadata = buildPageMetadata({
-  title: "QR kod ve menü fiyatları",
-  description: "QR kod ve restoran menüsü limitlerini karşılaştırın.",
+  title: "QR kod, kartvizit ve menü fiyatları",
+  description: "Dinamik QR, kartvizit, menü, klasör, toplu oluşturma ve API limitlerini karşılaştırın.",
   path: "/pricing",
 });
 

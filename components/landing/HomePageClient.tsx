@@ -1,28 +1,25 @@
 import Link from "next/link";
-import { ArrowUpRight, Utensils } from "lucide-react";
+import { ArrowUpRight, ContactRound, FolderOpen, Utensils } from "lucide-react";
 import { Frame } from "./Frame";
 import InstantQrGenerator from "./InstantQrGenerator";
 
 export default function HomePageClient({ en = false }: { en?: boolean }) {
-  return (
-    <Frame en={en} active="qr">
-      <InstantQrGenerator en={en} />
-      <Link href="/qr-menu" className="pub-menu-link">
-        <span className="pub-utensils">
-          <Utensils size={23} />
-        </span>
-        <span>
-          <strong>{en ? "QR menu" : "QR menü"}</strong>
-          <span>
-            {en
-              ? "Edit dishes and prices without reprinting your QR code."
-              : "Ürünleri ve fiyatları güncelle, masadaki QR kod aynı kalsın."}
-          </span>
-        </span>
-        <span className="pub-menu-action">
-          {en ? "Create menu" : "Menü oluştur"} <ArrowUpRight size={19} />
-        </span>
-      </Link>
-    </Frame>
-  );
+  const paths = [
+    { href: "/dashboard?codes=1", icon: FolderOpen, title: en ? "My codes" : "Kodlarım",
+      text: en ? "Save links and organize them in folders." : "Bağlantılarını kaydet, klasörlere ayır." },
+    { href: "/kartvizit", icon: ContactRound, title: en ? "Digital card" : "Dijital kartvizit",
+      text: en ? "Share contact details with one scan." : "Tek taramayla rehbere eklen." },
+    { href: "/qr-menu", icon: Utensils, title: en ? "Restaurant menu" : "Menü ve sipariş",
+      text: en ? "Take table orders and print tickets." : "Masadan sipariş al, fiş yazdır." },
+  ];
+  return <Frame en={en} active="qr">
+    <InstantQrGenerator en={en}/>
+    <div className="pub-paths">
+      {paths.map(({href,icon:Icon,title,text}) => <Link key={href} href={href}>
+        <Icon size={22} strokeWidth={1.7}/>
+        <span><strong>{title}</strong>{text}</span>
+        <ArrowUpRight size={17} />
+      </Link>)}
+    </div>
+  </Frame>;
 }

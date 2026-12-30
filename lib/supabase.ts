@@ -670,6 +670,12 @@ export async function createFolder(name: string): Promise<QrFolder> {
   return data.folder;
 }
 
+export async function moveToFolder(ids: string[], folderId: string | null): Promise<void> {
+  await qrApi("/api/v1/qrcodes/bulk", {
+    method: "POST", body: JSON.stringify({ids, action: "move", folderId}),
+  });
+}
+
 export async function renameFolder(id: string, name: string): Promise<void> {
   await qrApi<{ success: boolean }>(`/api/v1/folders/${id}`, {
     method: "PUT",

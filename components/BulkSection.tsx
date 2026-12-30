@@ -1,5 +1,6 @@
 ﻿"use client";
 import { useEffect, useState, useCallback, useRef } from "react";
+import FolderPicker from "@/components/dashboard/FolderPicker";
 import Link from "next/link";
 import {
   ArrowLeft, Upload, FileSpreadsheet, X, CheckCircle2,
@@ -180,6 +181,7 @@ type BulkSectionProps = {
 };
 
 export function BulkSection({ isDark, onBack, presentation = "page" }: BulkSectionProps) {
+  const [folderId, setFolderId] = useState("");
   const [templates, setTemplates] = useState<QrStyle[]>([]);
   const [history, setHistory] = useState<BulkImportBatch[]>([]);
   const [planInfo, setPlanInfo] = useState<DashboardPlanInfo | null>(null);
@@ -206,7 +208,7 @@ export function BulkSection({ isDark, onBack, presentation = "page" }: BulkSecti
   const idempotencyKeyRef = useRef<string | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const isEmbedded = presentation === "embedded";
-  const bulkAvailable = planInfo?.limits.bulk_upload !== false;
+  const bulkAvailable = planInfo?.limits.bulk_upload === true;
   const bulkControlsDisabled = !planResolved || !bulkAvailable || loading;
 
   useEffect(() => () => abortControllerRef.current?.abort(), []);
@@ -279,6 +281,7 @@ export function BulkSection({ isDark, onBack, presentation = "page" }: BulkSecti
     try {
       const r = await bulkCreateQrCodes(preview, {
         styleId: selectedTemplate,
+        folderId: folderId || null,
         sourceFileName: sourceFileName || null,
         sourceFormat,
         qrMode,
@@ -304,7 +307,7 @@ export function BulkSection({ isDark, onBack, presentation = "page" }: BulkSecti
       await refreshHistory();
       fetchDashboardPlanInfo({ force: true }).then(setPlanInfo).catch(() => {});
     }
-  }, [preview, selectedTemplate, sourceFileName, sourceFormat, qrMode, refreshHistory]);
+  }, [preview, selectedTemplate, folderId, sourceFileName, sourceFormat, qrMode, refreshHistory]);
 
   const pauseImport = useCallback(() => {
     abortControllerRef.current?.abort();
@@ -536,6 +539,7 @@ export function BulkSection({ isDark, onBack, presentation = "page" }: BulkSecti
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* LEFT */}
           <div className={`space-y-6 rounded-[2.5rem] border ${card} p-6 sm:p-8 animate-fade-in`} style={{ animationDelay: '100ms' }}>
+            {bulkAvailable && <fieldset disabled={loading} className="pub-form"><FolderPicker value={folderId} change={setFolderId}/></fieldset>}
             <fieldset disabled={bulkControlsDisabled}>
               <legend className={`${lbl} mb-2`}>QR Oluşturma Modu</legend>
               <div className="grid gap-3 sm:grid-cols-2">

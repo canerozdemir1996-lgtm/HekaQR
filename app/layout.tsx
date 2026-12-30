@@ -2,6 +2,7 @@
 import "@fontsource-variable/inter";
 import "./globals.css";
 import "./publish.css";
+import "./studio.css";
 import ClientProviders from "@/components/ClientProviders";
 import iconImage from "@/Icon.webp";
 import { BRAND_ASSET_VERSION, LEGACY_THEME_STORAGE_KEYS, THEME_STORAGE_KEY } from "@/lib/brand";

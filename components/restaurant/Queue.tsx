@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { Clock3, ArrowRight, ReceiptText } from "lucide-react";
+import { Clock3, ArrowRight, ReceiptText, Printer } from "lucide-react";
+import { OrderSlip } from "./OrderSlip";
 import type { MenuOrder } from "@/lib/menu";
 import { money, payments, states } from "@/lib/restaurant";
 
@@ -14,13 +15,25 @@ export function Queue({
   now,
   change,
   busy,
+  restaurant,
+  demo,
 }: {
+  restaurant: string;
+  demo: boolean;
   orders: MenuOrder[];
   now: Date;
   change: (o: MenuOrder, action: string) => void;
   busy: boolean;
 }) {
   const [history, setHistory] = useState(false);
+  const [slip, setSlip] = useState("");
+  const selected = orders.find(o => o.id === slip);
+  const printButton = (o: MenuOrder) => (
+    <button className="ticket-print" onClick={() => setSlip(o.id)} disabled={busy}
+      aria-label={"Masa " + o.tableNo + " fiş yazdır"}>
+      <Printer size={15} /> Fiş yazdır
+    </button>
+  );
   const [filter, setFilter] = useState(0);
   const open = orders.filter((o) => o.status !== "cancelled" && !o.paidAt);
   const tables = [...new Set(open.map(o => o.tableNo))].sort((a, b) => a - b);
@@ -33,6 +46,7 @@ export function Queue({
   const historyRows = orders.filter((o) => o.paidAt || o.status === "cancelled").slice(0, 40);
   return (
     <>
+      {selected && <OrderSlip order={selected} title={restaurant} demo={demo} close={() => setSlip("")} />}
       <div className="cafe-queue-tools">
       <div className="cafe-switch">
         <button aria-pressed={!history} onClick={() => { setHistory(false); setFilter(0); }}>
@@ -76,6 +90,7 @@ export function Queue({
                 · {o.paymentMethod ? payments[o.paymentMethod] : states[o.status]} ·{" "}
                 {money(o.subtotal, o.currency)}
               </summary>
+              {printButton(o)}
               {o.items.map((i) => (
                 <p key={i.id}>
                   {i.qty} × {i.name}
@@ -174,6 +189,7 @@ export function Queue({
                           ))}
                         </div>
                       )}
+                      {printButton(o)}
                       <button
                         disabled={busy}
                         className="ticket-cancel"

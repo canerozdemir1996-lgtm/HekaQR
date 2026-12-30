@@ -190,11 +190,19 @@ export function renderStyledSvg(payload: string, rawConfig: unknown, size: numbe
   const eyeFill = color(cfg.useCustomEyeColor ? cfg.eyeColor : (cfg.useGradient ? cfg.color1 : cfg.dotColor), "#0f172a");
   const isTransparent = cfg.bgTransparent === true;
   const bgFill = isTransparent ? "transparent" : color(cfg.bgColor, "#ffffff");
-  const matrix = (QRCode as unknown as {
+  const generator = QRCode as unknown as {
     create: (data: string, options: { errorCorrectionLevel: ErrorCorrection }) => {
       modules: { size: number; get: (row: number, col: number) => number };
     };
-  }).create(payload, { errorCorrectionLevel: "H" });
+  };
+  // Long static content can exceed the H capacity even when the browser's M preview fits.
+  let matrix;
+  try {
+    matrix = generator.create(payload, { errorCorrectionLevel: "H" });
+  } catch (error) {
+    if (cfg.savedLogoData) throw error;
+    matrix = generator.create(payload, { errorCorrectionLevel: "M" });
+  }
   const count = matrix.modules.size;
   const minQuietZone = Math.ceil((size / count) * 4);
   const margin = clamp(typeof cfg.margin === "number" ? cfg.margin : 24, minQuietZone, Math.floor(size * 0.18));

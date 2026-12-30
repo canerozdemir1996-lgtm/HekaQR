@@ -1,0 +1,28 @@
+.ticket-print{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#245a47;padding:11px 0}
+.ticket .ticket-cancel{float:right;width:auto;margin:0;padding:11px 0}
+.slip-dialog{border:none;border-radius:22px;width:min(430px,94vw);margin:auto;max-height:94dvh;padding:0;background:#eaede7;color:#142c22;color-scheme:light;overscroll-behavior:contain}
+.slip-dialog::backdrop{background:#07161199}
+.slip-tools{padding:16px 20px;display:grid;gap:12px}
+.slip-tools header,.slip-tools [role=group],.slip-submit{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.slip-tools h2{font-size:21px;font-weight:680;letter-spacing:-.04em}
+.slip-tools [role=group] button{border-radius:9px;border:1px solid #bfc9bf;flex:1;padding:8px;font-size:14px}
+.slip-tools button[aria-pressed=true],.slip-submit{color:#fff;background:#183a2e}
+.slip-tools p{font-size:13px;line-height:1.45}
+.slip-submit{padding:13px;justify-content:center;border-radius:12px;font-weight:600}
+.order-slip{font:13px/1.4 ui-monospace,monospace;font-variant-numeric:tabular-nums;color:#000;background:#fff;box-sizing:border-box;padding:4mm;width:80mm;max-width:100%;margin:auto;text-align:center;overflow-wrap:anywhere}
+.order-slip[data-paper="58 mm"]{width:58mm;font-size:11px;padding:3mm}
+.order-slip[data-paper="A4"]{width:100%;padding:7mm}
+.order-slip h3{font-weight:800;font-size:1.3em}
+.order-slip h4{font-weight:700;margin:1.5mm 0}
+.order-slip hr{margin:3mm 0;border:0;border-top:1px dashed black}
+.order-slip div{display:flex;align-items:flex-start;gap:2mm;justify-content:space-between;margin:1.5mm 0;text-align:left;break-inside:avoid}
+.order-slip div :last-child{flex:none;max-width:47%;text-align:right}
+.order-slip aside{margin-top:2.5mm;border:1px solid;padding:1mm;text-align:left;white-space:pre-wrap}
+.order-slip footer{font-size:.92em;margin-top:5mm}
+@media print {
+  body:has(.slip-dialog[open]) > :not(.slip-dialog){display:none!important}
+  html:has(.slip-dialog[open]),body:has(.slip-dialog[open]),dialog.slip-dialog[open]{height:auto!important;max-height:none!important;overflow:visible!important;background:white!important;width:100%!important;position:static!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+  .slip-dialog::backdrop,.slip-dialog .slip-tools{display:none!important}
+  .order-slip{margin:0}
+  .order-slip[data-paper="A4"]{padding:15mm;font-size:12pt}
+}

@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useSession } from "@/hooks/useSupabaseSession";
 import { ArrowUpRight } from "lucide-react";
 
 export function Wordmark() {
@@ -22,9 +25,10 @@ export function Frame({
   en = false,
 }: {
   children: React.ReactNode;
-  active: "qr" | "menu" | "pricing";
+  active: "qr" | "card" | "menu" | "pricing";
   en?: boolean;
 }) {
+  const {data} = useSession();
   const home = en ? "/en" : "/";
   return (
     <div className="publish" lang={en ? "en" : "tr"}>
@@ -35,6 +39,9 @@ export function Frame({
             <Link href={home} aria-current={active === "qr" ? "page" : undefined}>
               {en ? "QR generator" : "QR oluştur"}
             </Link>
+            <Link href="/kartvizit" aria-current={active === "card" ? "page" : undefined}>
+              {en ? "Contact card" : "Kartvizit"}
+            </Link>
             <Link href="/qr-menu" aria-current={active === "menu" ? "page" : undefined}>
               {en ? "QR menu" : "QR menü"}
             </Link>
@@ -43,10 +50,12 @@ export function Frame({
             </Link>
           </nav>
           <div className="pub-actions">
+            {data?.user ? <Link className="pub-btn ink" href="/dashboard?codes=1">{en ? "My codes" : "Kodlarım"} <ArrowUpRight size={17}/></Link> : <>
             <Link href="/login">{en ? "Sign in" : "Giriş yap"}</Link>
             <Link className="pub-btn ink" href="/register">
               {en ? "Register" : "Üye ol"} <ArrowUpRight size={17} />
             </Link>
+            </>}
           </div>
         </div>
       </header>

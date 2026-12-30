@@ -92,7 +92,8 @@ export async function getUserPlan(userId: string): Promise<UserPlanInfo> {
     sb.from("qr_codes")
       .select("id", { count: "exact", head: true })
       .eq("user_id", userId)
-      .is("deleted_at", null),
+      .is("deleted_at", null)
+      .or("qr_mode.is.null,qr_mode.neq.static"),
   ]);
 
   const raw = settingsRes;
@@ -103,6 +104,7 @@ export async function getUserPlan(userId: string): Promise<UserPlanInfo> {
     : plan;
   let status = normalizeStatus(raw?.subscription_status);
   const expiresAt = raw?.plan_expires_at ?? null;
+  if (qrCountRes.error) throw new Error("QR kullanım bilgisi alınamadı.");
   const qrCount = qrCountRes.count ?? 0;
 
   status = await autoExpireIfNeeded(userId, status, expiresAt);
@@ -209,12 +211,13 @@ export async function assertCanCreateVcardPage(userId: string, info?: UserPlanIn
     .select("id", { count: "exact", head: true })
     .eq("user_id", userId)
     .is("deleted_at", null)
+    .or("qr_mode.is.null,qr_mode.neq.static")
     .in("qr_type", ["vcard", "multi"]);
   if (error) throw new Error(error.message);
 
   if ((count ?? 0) >= limit) {
     throw Object.assign(
-      new Error(`Kurumsal paketinizdeki vCard / Multi URL limiti (${limit}) doldu. Limiti artırmak için satış ekibiyle görüşün.`),
+      new Error(`Paketinizdeki kartvizit ve çoklu bağlantı limiti (${limit}) doldu. Limiti artırmak için satış ekibiyle görüşün.`),
       { code: "VCARD_LIMIT_REACHED", planInfo },
     );
   }

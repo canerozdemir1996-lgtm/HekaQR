@@ -11,6 +11,7 @@ import { createQrCode, updateQrCode, type QrCode } from "@/lib/supabase";
 import { EMPTY_MENU_DATA, type MenuCategory, type MenuData, type MenuItem } from "@/lib/menu";
 import { webAddress } from "@/lib/instant-code";
 import MenuSheet from "@/components/MenuSheet";
+import FolderPicker from "./FolderPicker";
 import MenuPaste from "./MenuPaste";
 import { priceNumber } from "@/lib/menu-pricing";
 import { withNextParam } from "@/lib/auth-redirect";
@@ -31,6 +32,7 @@ export default function QrEditor({
   mode,
   editing,
   initialUrl = "",
+  linkDraft = false,
   guest = false,
   demo = false,
   resume = false,
@@ -40,6 +42,7 @@ export default function QrEditor({
   mode: "menu" | "url";
   editing?: QrCode;
   initialUrl?: string;
+  linkDraft?: boolean;
   guest?: boolean;
   demo?: boolean;
   resume?: boolean;
@@ -48,12 +51,40 @@ export default function QrEditor({
 }) {
   const router = useRouter();
   const isMenu = mode === "menu";
+  const [fixed, setFixed] = useState(linkDraft && !isMenu && !editing);
+  const [folder, setFolder] = useState("");
+  const [design, setDesign] = useState<Record<string, unknown>>();
+  useEffect(() => {
+    if (linkDraft && !isMenu && !editing) {
+      try {
+        const raw = sessionStorage.getItem("qrpublish.link");
+        sessionStorage.removeItem("qrpublish.link");
+        if (!raw) return;
+        const {url:link, color, round, time} = JSON.parse(raw);
+        if (Date.now() - time < 1800000 && typeof link === "string" && webAddress(link)) {
+          setUrl(link);
+          setTitle(new URL(link).hostname);
+          if (/^#[0-9a-f]{6}$/i.test(color)) setDesign({dotType:round ? "dots" : "square",dotColor:color});
+        }
+      } catch { /* The form accepts manual entry. */ }
+    }
+  }, [linkDraft, isMenu, editing]);
   const [title, setTitle] = useState(editing?.title ?? "");
   const [url, setUrl] = useState(editing?.target_url ?? initialUrl);
   const [menu, setMenu] = useState<MenuData>(() => {
     const current = initialMenu ?? (editing?.dynamic_content as MenuData | undefined);
     return current?.categories ? { ...current, orders: undefined } : blank();
   });
+  const [folded, setFolded] = useState(() => new Set(
+    menu.categories.flatMap(c => c.items.filter(i => i.name && priceNumber(i.price) !== null).map(i => i.id))
+  ));
+  function foldProducts(ids: string[], collapse: boolean) {
+    setFolded(old => {
+      const next = new Set(old);
+      for (const id of ids) collapse ? next.add(id) : next.delete(id);
+      return next;
+    });
+  }
   const [previewTime] = useState(() => new Date());
   const [busy, setBusy] = useState(false);
   const [uploads] = useState(() => new Map<string, string>());
@@ -118,6 +149,8 @@ export default function QrEditor({
     const name = (isMenu ? menu.restaurantName : title).trim();
     if (!name) return setError("Bir ad gir.");
     if (!isMenu && !webAddress(url)) return setError("Geçerli bir web adresi gir.");
+    if (fixed && new TextEncoder().encode(webAddress(url)).length > 2000)
+      return setError("Adres statik koda sığmıyor. Kısalt veya dinamik QR seç.");
     if (
       isMenu &&
       (!menu.categories.length ||
@@ -128,6 +161,7 @@ export default function QrEditor({
             c.items.some((i) => !i.name.trim() || priceNumber(i.price) === null),
         ))
     ) {
+      setFolded(new Set());
       return setError("Her kategoriye bir ad ve fiyatı olan en az bir ürün ekle.");
     }
     if (guest) {
@@ -158,8 +192,10 @@ export default function QrEditor({
             short_slug: slug,
             target_url: getPublicAppOrigin() + "/menu/" + slug,
             qr_type: mode,
-            qr_mode: "dynamic",
-            is_dynamic: true,
+            qr_mode: fixed ? "static" : "dynamic",
+            is_dynamic: !fixed,
+            folder_id: folder || null,
+            qr_design: design,
             ...fields,
           });
       if (resume) {
@@ -186,13 +222,14 @@ export default function QrEditor({
       {!onMenuSave && (
         <>
           <h1>
-            {isMenu ? "QR menü" : "Dinamik QR"} {editing ? "düzenle" : "oluştur"}
+            {isMenu ? "QR menü" : editing ? "Dinamik QR" : "QR kod"} {editing ? "düzenle" : "oluştur"}
             <span>.</span>
           </h1>
           <p className="pub-intro">
             {isMenu
               ? "Menü değiştiğinde aynı QR kodu kullanmaya devam et."
-              : "Kodu yeniden bastırmadan hedef bağlantıyı değiştirebilirsin."}
+              : fixed ? "Hedef doğrudan QR içine yazılır. Sonradan değişmez ve tarama verisi tutulmaz."
+              : "Kodu yeniden bastırmadan hedef bağlantıyı değiştirebilir, taramaları takip edebilirsin."}
             {guest && isMenu && (<>{" "}<Link className="underline underline-offset-4" href="/demo/telefon" target="_blank" rel="noopener noreferrer">Telefondan siparişi dene ↗</Link></>)}
           </p>
         </>
@@ -298,8 +335,22 @@ export default function QrEditor({
                     )}
                   </div>
                   <MenuPaste group={group} currency={menu.currency} append={items => category(group.id, { items })} />
+                  {group.items.length > 1 && <button type="button" className="compact-link"
+                    onClick={() => foldProducts(group.items.map(i=>i.id), !group.items.some(i=>folded.has(i.id)))}>
+                    {group.items.length} ürün · {group.items.some(i=>folded.has(i.id)) ? "Tümünü aç" : "Tümünü daralt"}
+                  </button>}
                   {group.items.map((row, n) => (
-                    <div key={row.id} className="pub-product">
+                    <div key={row.id} className={folded.has(row.id) ? "pub-product folded" : "pub-product"}>
+                      {folded.has(row.id) ? <button type="button" className="compact-item" onClick={()=>foldProducts([row.id],false)}
+                        aria-expanded={false} aria-label={(row.name || "Ürün " + (n+1))+" düzenle"}>
+                        {menuPhoto(row.image)
+                          ? <Image unoptimized alt="" width={48} height={48} src={menuPhoto(row.image)!} referrerPolicy="no-referrer"/>
+                          : <i>{n+1}</i>}
+                        <strong>{row.name || "Yeni ürün"}</strong>
+                        <span>{row.price} {menu.currency}</span>
+                        <span>Düzenle</span>
+                      </button> : <>
+                      <button type="button" className="compact-link" aria-expanded={true} onClick={()=>foldProducts([row.id],true)}>Daralt</button>
                       <div className="pub-line">
                         <label>
                           Ürün {n + 1}
@@ -381,6 +432,7 @@ export default function QrEditor({
                           </button>
                         )}
                       </div>
+                      </>}
                       <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
                         <input
                           style={{ width: 18, height: 18 }}
@@ -420,6 +472,10 @@ export default function QrEditor({
             </>
           ) : (
             <>
+              {!editing && <div className="pub-tabs">
+                <button type="button" aria-pressed={!fixed} onClick={()=>setFixed(false)}>Dinamik</button>
+                <button type="button" aria-pressed={fixed} onClick={()=>setFixed(true)}>Statik</button>
+              </div>}
               <label>
                 Kod adı
                 <input
@@ -443,6 +499,7 @@ export default function QrEditor({
               </label>
             </>
           )}
+          {!guest && !editing && !onMenuSave && <FolderPicker value={folder} change={setFolder}/>}
           {error && (
             <p className="pub-error" role="alert">
               {error}
@@ -455,7 +512,7 @@ export default function QrEditor({
                 ? "Giriş yap ve devam et"
                 : editing || onMenuSave
                   ? "Değişiklikleri kaydet"
-                  : "QR kodu yayınla"}
+                  : fixed ? "QR kodu kaydet" : "QR kodu yayınla"}
             <ArrowRight size={17} />
           </button>
           {guest && <p>Taslağın bu sekmede saklanır. Yayınlamak için hesabına giriş yap.</p>}

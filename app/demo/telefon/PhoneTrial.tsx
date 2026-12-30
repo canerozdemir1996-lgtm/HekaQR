@@ -334,7 +334,7 @@ export default function PhoneTrial() {
           <h2>Siparişler</h2>
           <strong role="status">{notice}</strong>
         </div>
-        <Queue orders={orders} now={now} change={change} busy={!online} />
+        <Queue restaurant={trialMenu.restaurantName} demo orders={orders} now={now} change={change} busy={!online} />
       </div>
     </main>
   );

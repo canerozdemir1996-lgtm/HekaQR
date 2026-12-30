@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ownsFolder } from "@/lib/server/folder-access";
 import { authRequest, sbAdmin } from "@/lib/server/api-helpers";
 import { logAuditEvent } from "@/lib/middleware/auditLog";
 
@@ -60,6 +61,10 @@ export async function POST(req: NextRequest) {
     }
 
     const sb = sbAdmin();
+    if (action === "move" && (ids.length > 200 || (body.folderId !== null &&
+        (!folderId || !(await ownsFolder(sb, auth.userId, folderId)))))) {
+      return NextResponse.json({ error: "Geçerli bir klasör ve en fazla 200 kod seçin." }, { status: 400 });
+    }
     const { data: qrs, error } = await sb
       .from("qr_codes")
       .select("id, user_id, organization_id, tags")
@@ -69,6 +74,9 @@ export async function POST(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     if (!qrs?.length) return NextResponse.json({ error: "QR kayıtları bulunamadı." }, { status: 404 });
 
+    if (action === "move" && (qrs.length !== new Set(ids).size || qrs.some(qr => qr.user_id !== auth.userId))) {
+      return NextResponse.json({ error: "Yalnızca kendi kodlarınızı taşıyabilirsiniz." }, { status: 403 });
+    }
     const authorizationChecks = await Promise.all(
       qrs.map(async (qr) => ({
         id: qr.id,
@@ -101,7 +109,9 @@ export async function POST(req: NextRequest) {
           ),
         )
       ).find((result) => result.error)?.error
-      : (await sb.from("qr_codes").update(patch).in("id", ids)).error;
+      : action === "move"
+        ? (await sb.from("qr_codes").update(patch).eq("user_id", auth.userId).in("id", ids)).error
+        : (await sb.from("qr_codes").update(patch).in("id", qrs.map(q => q.id))).error;
     if (updateError) {
       void logAuditEvent(sb, {
         user_id: auth.userId,

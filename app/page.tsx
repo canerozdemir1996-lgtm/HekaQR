@@ -8,9 +8,9 @@ import {
 } from "@/lib/seo";
 
 export const metadata = buildPageMetadata({
-  title: "QR Kod Oluşturucu ve QR Menü",
+  title: "QR Kod Oluşturucu, Dijital Kartvizit ve QR Menü",
   description:
-    "Bağlantı, metin ve Wi-Fi için ücretsiz QR kod oluşturun. Restoran menünüzü QR kodu değiştirmeden güncelleyin.",
+    "Bağlantı, metin ve Wi-Fi için ücretsiz QR kod oluşturun. Dijital kartvizit paylaşın veya QR menüden masaya sipariş alın.",
   path: "/",
   alternateLanguages: {
     "tr-TR": "/",

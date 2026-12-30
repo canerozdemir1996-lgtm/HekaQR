@@ -18,11 +18,12 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           <Wordmark />
           <nav aria-label="Panel">
             {[
-              ["/dashboard", "Kodlarım"],
+              ["/dashboard?codes=1", "Kodlarım"],
+              ["/dashboard/folders", "Klasörler"],
               ["/dashboard/isletme", "İşletme"],
               ["/pricing", "Planlar"],
             ].map(([href, text]) => (
-              <Link key={href} href={href} aria-current={path === href ? "page" : undefined}>
+              <Link key={href} href={href} aria-current={path === href.split("?")[0] ? "page" : undefined}>
                 {text}
               </Link>
             ))}

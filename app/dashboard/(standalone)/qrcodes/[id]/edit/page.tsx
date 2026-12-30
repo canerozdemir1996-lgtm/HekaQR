@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { AlertCircle, Loader2 } from "lucide-react";
 import dynamic from "next/dynamic";
+import CardStudio from "@/components/dashboard/CardStudio";
 import QrEditor from "@/components/dashboard/QrEditor";
 import { fetchQrCode, type QrCode } from "@/lib/supabase";
 
@@ -47,6 +48,10 @@ export default function EditQrPage() {
         </div>
       </main>
     );
+  }
+
+  if (qr.qr_type === "vcard" && qr.qr_mode !== "static" && new URLSearchParams(window.location.search).get("advanced") !== "1") {
+    return <main className="publish"><div className="pub-wrap"><CardStudio key={qr.id} editing={qr}/></div></main>;
   }
 
   if (new URLSearchParams(window.location.search).get("advanced") !== "1" && qr.qr_mode !== "static" && (qr.qr_type === "url" || qr.qr_type === "menu")) {

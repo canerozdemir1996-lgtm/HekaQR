@@ -1,4 +1,8 @@
-﻿import { updateMenuSnapshot } from "@/lib/services/menuSnapshotService";
+﻿import { ownsFolder } from "@/lib/server/folder-access";
+import { generateVCF } from "@/lib/contact-card";
+import { contactCardSchema } from "@/lib/schemas/contact-card";
+import { getPublicAppOrigin } from "@/lib/publicOrigin";
+import { updateMenuSnapshot } from "@/lib/services/menuSnapshotService";
 import { NextRequest, NextResponse } from "next/server";
 import { logAuditEvent } from "@/lib/middleware/auditLog";
 import { createQrCodeSchema, isProductIntegration } from "@/lib/schemas/validationSchemas";
@@ -101,7 +105,7 @@ export async function GET(req: NextRequest) {
       : query.eq("user_id", auth.userId)
   );
 
-  const fullColumns = "id,title,short_slug,qr_type,is_active,scan_count,created_at,updated_at,style_id,folder_id,organization_id,user_id,tags,kind:dynamic_content->>kind";
+  const fullColumns = "id,title,short_slug,qr_type,qr_mode,is_active,scan_count,created_at,updated_at,style_id,folder_id,organization_id,user_id,tags,kind:dynamic_content->>kind";
   const minimalColumns = "id,title,short_slug,qr_type,is_active,scan_count,created_at,style_id,user_id";
   let { data, error, count } = await applyOwnership(
     sb
@@ -181,10 +185,25 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Geçerli bir HTTP veya HTTPS bağlantısı girin." }, { status: 400 });
   }
   if (!productIntegration && (
-    !["url", "menu", "wifi", "email", "phone", "sms", "text", "whatsapp", "location"].includes(payload.qr_type ?? "url")
+    !["url", "menu", "vcard", "wifi", "email", "phone", "sms", "text", "whatsapp", "location"].includes(payload.qr_type ?? "url")
     || (kind && kind !== (payload.qr_type ?? "url"))
   )) {
     return NextResponse.json({ error: "Bu QR türü artık yeni kayıtlara kapalı." }, { status: 400 });
+  }
+  const staticCard = trustedImportDispatch && payload.qr_type === "vcard" && qrMode === "static";
+  const isCard = payload.qr_type === "vcard" && !staticCard;
+  if (staticCard) {
+    const parsed = contactCardSchema.safeParse(payload.vcard_data);
+    if (!parsed.success) return NextResponse.json({error:"Kartvizit verisi geçersiz."}, {status:400});
+    const {firstName="",lastName="", phone, email, company} = parsed.data;
+    payload.target_url = generateVCF({firstName,lastName,phone,email,company});
+    if (new TextEncoder().encode(payload.target_url).length > 2000) {
+      return NextResponse.json({error:"Kartvizit QR koduna sığmıyor."},{status:400});
+    }
+    payload.vcard_data = null;
+  }
+  if (isCard && (qrMode !== "dynamic" || payload.is_dynamic === false || !contactCardSchema.safeParse(payload.vcard_data).success)) {
+    return NextResponse.json({ error: "Kartvizitin adını, görsellerini ve bağlantılarını kontrol edin." }, { status: 400 });
   }
   if (payload.qr_type === "menu" && (payload.is_dynamic === false || !menuSchema.safeParse(payload.dynamic_content).success)) {
     return NextResponse.json({ error: "Menü içeriği eksik." }, { status: 400 });
@@ -220,6 +239,19 @@ export async function POST(req: NextRequest) {
   }
 
   const sb = sbAdmin();
+  if (payload.folder_id && !(await ownsFolder(sb, auth.userId, payload.folder_id))) {
+    return NextResponse.json({ error: "Klasör bulunamadı." }, { status: 404 });
+  }
+  if (isCard && planInfo) {
+    try {
+      const { assertCanCreateVcardPage } = await import("@/lib/check-plan");
+      await assertCanCreateVcardPage(auth.userId, planInfo);
+    } catch (error) {
+      const e = error as Error & { code?: string };
+      if (e.code !== "VCARD_LIMIT_REACHED") return NextResponse.json({ error: "Kartvizit limiti kontrol edilemedi." }, { status: 503 });
+      return NextResponse.json({ error: e.message, code: e.code }, { status: 402 });
+    }
+  }
   const isMenuPayload = payload.qr_type === "menu";
   if (isMenuPayload && planInfo) {
     try {
@@ -259,7 +291,7 @@ export async function POST(req: NextRequest) {
     organization_id: organizationId,
     title: payload.title,
     short_slug: payload.short_slug,
-    target_url: payload.target_url,
+    target_url: isCard ? getPublicAppOrigin() + "/card/" + payload.short_slug : payload.target_url,
     qr_type: payload.qr_type ?? "url",
     qr_mode: qrMode,
     static_payload: qrMode === "static" ? payload.target_url : null,

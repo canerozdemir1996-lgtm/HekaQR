@@ -35,7 +35,6 @@ const nextConfig = {
     return [
       { source: "/pricing/enterprise", destination: "/pricing", permanent: false },
       { source: "/chrome-extension", destination: "/", permanent: false },
-      { source: "/dashboard/vcard-builder", destination: "/dashboard/qrcodes/new", permanent: false },
       {
         source: "/:path*",
         has: [{ type: "header", key: "x-forwarded-proto", value: "http" }],
