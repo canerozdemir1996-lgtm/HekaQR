@@ -64,7 +64,7 @@ function roundedRect(x: number, y: number, w: number, h: number, fill: string, r
 
 function dotSvg(type: DotType, x: number, y: number, u: number, fill: string, row: number, col: number) {
   if (type === "dots") {
-    const r = u * 0.42;
+    const r = u * 0.495; // Almost touching keeps the grid legible at print resolution.
     return `<circle cx="${x + u / 2}" cy="${y + u / 2}" r="${r}" fill="${fill}"/>`;
   }
 
@@ -192,7 +192,7 @@ export function renderStyledSvg(payload: string, rawConfig: unknown, size: numbe
   const bgFill = isTransparent ? "transparent" : color(cfg.bgColor, "#ffffff");
   const generator = QRCode as unknown as {
     create: (data: string, options: { errorCorrectionLevel: ErrorCorrection }) => {
-      modules: { size: number; get: (row: number, col: number) => number };
+      modules: { size: number; get: (row: number, col: number) => number; isReserved: (row: number, col: number) => boolean };
     };
   };
   // Long static content can exceed the H capacity even when the browser's M preview fits.
@@ -215,7 +215,9 @@ export function renderStyledSvg(payload: string, rawConfig: unknown, size: numbe
   for (let row = 0; row < count; row += 1) {
     for (let col = 0; col < count; col += 1) {
       if (!matrix.modules.get(row, col) || isFinder(row, col, count)) continue;
-      parts.push(dotSvg(dotType, margin + col * unit, margin + row * unit, unit, dotFill, row, col));
+      // Keep alignment, timing and format patterns continuous even with decorative dots.
+      const shape = matrix.modules.isReserved(row, col) ? "square" : dotType;
+      parts.push(dotSvg(shape, margin + col * unit, margin + row * unit, unit, dotFill, row, col));
     }
   }
 

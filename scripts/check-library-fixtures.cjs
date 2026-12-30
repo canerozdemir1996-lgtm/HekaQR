@@ -78,4 +78,18 @@ async function post(route,body,status=200) {
   assert.equal(rows[1].short_slug,"deniz");
   assert.deepEqual(unexpected,[]);
   console.log("OK: free limits, static QR payload, card publication, bulk move and unfile.");
+
+  const {renderQrPngBuffer} = require("../lib/qr-render.ts");
+  const sharp = require("sharp");
+  const decode = require("jsqr");
+  for (const target of [base.target_url+"/pasta?tatli=kazandibi", "https://qrpublish.com/q/deniz123"]) {
+    for (const size of [180,512,1024]) {
+      for (const dotColor of ["#191b19","#194f3d","#274ed5","#753fbe","#b33342","#ab501a"]) {
+        const png = await renderQrPngBuffer(target,{dotColor,dotType:"dots"},size);
+        const pixels = await sharp(png).ensureAlpha().raw().toBuffer();
+        assert.equal(decode(new Uint8ClampedArray(pixels),size,size)?.data,target, dotColor+" at "+size);
+      }
+    }
+  }
+  console.log("OK: dotted static and dynamic PNG decode in all six colors, 180/512/1024 px.");
 })().catch(e=>{console.error(e);process.exitCode=1;});
