@@ -13,6 +13,7 @@ import { webAddress } from "@/lib/instant-code";
 import MenuSheet from "@/components/MenuSheet";
 import FolderPicker from "./FolderPicker";
 import MenuPaste from "./MenuPaste";
+import MenuFileControl from "./MenuFile";
 import { priceNumber } from "@/lib/menu-pricing";
 import { withNextParam } from "@/lib/auth-redirect";
 import { getPublicAppOrigin } from "@/lib/publicOrigin";
@@ -236,6 +237,15 @@ export default function QrEditor({
       )}
       <div className={isMenu ? "pub-columns" : "max-w-xl"}>
         <form className="pub-form" onSubmit={save}>
+          {isMenu && !guest && <MenuFileControl menu={menu} disabled={busy || !!processing}
+            apply={catalog=>{
+              setMenu(old=>({...old,...catalog, subtitle:catalog.subtitle ?? "",
+                tableCount:catalog.tableCount ?? 10, ordersEnabled:catalog.ordersEnabled!==false,
+                discounts:catalog.discounts ?? [], orders:undefined}));
+              setFolded(new Set(catalog.categories.flatMap(group=>group.items.map(row=>row.id))));
+              setError("");
+            }}/>}
+
           {isMenu ? (
             <>
               {!editing &&

@@ -35,8 +35,11 @@ export async function POST(req: NextRequest) {
   if (!VALID_KIND.has(kind)) return NextResponse.json({ error: "kind geçersiz" }, { status: 400 });
   if (!VALID_STATUS.has(status)) return NextResponse.json({ error: "status geçersiz" }, { status: 400 });
 
+  if (payload?.started_at && !Number.isFinite(Date.parse(payload.started_at)))
+    return NextResponse.json({error:"Başlangıç zamanı geçersiz."}, {status:400});
   const startedAt = payload?.started_at ? new Date(payload.started_at).toISOString() : null;
-  const sizeBytes = Number.isFinite(Number(payload?.size_bytes)) ? Number(payload.size_bytes) : null;
+  const sizeBytes = payload?.size_bytes != null && Number.isSafeInteger(Number(payload.size_bytes)) && Number(payload.size_bytes)>=0
+    ? Number(payload.size_bytes) : null;
   const detail = payload?.detail ? String(payload.detail).slice(0, 2000) : null;
   const restoreRequestId = payload?.restore_request_id ? String(payload.restore_request_id) : null;
 
@@ -110,7 +113,8 @@ async function notifyAdminsOfBackupFailure(
   if (admins.length === 0) return;
 
   const title = `${KIND_LABEL[kind] ?? kind} başarısız`;
-  const body = detail ? `<p>${detail}</p>` : "<p>Detay bilgisi alınamadı, lütfen GitHub Actions log'larını kontrol edin.</p>";
+  const escaped = detail?.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+  const body = escaped ? `<p>${escaped}</p>` : "<p>Detay bilgisi alınamadı, lütfen GitHub Actions log'larını kontrol edin.</p>";
 
   const { error: insertError } = await sb.from("admin_messages").insert(
     admins.map((u) => ({

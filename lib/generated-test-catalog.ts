@@ -39,6 +39,14 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     ]
   },
   {
+    "file": "tests/backup-health.test.ts",
+    "type": "unit",
+    "tests": [
+      "A fresh successful job cannot hide a later failure or an empty encrypted backup",
+      "Archive freshness and recovery evidence are separate"
+    ]
+  },
+  {
     "file": "tests/billing.test.ts",
     "type": "unit",
     "tests": [
@@ -224,6 +232,13 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
     ]
   },
   {
+    "file": "tests/e2e/menu-recovery.spec.ts",
+    "type": "e2e",
+    "tests": [
+      "table menu backup includes six pictures, previews safely and can be undone before saving"
+    ]
+  },
+  {
     "file": "tests/e2e/menu-shortcuts.spec.ts",
     "type": "e2e",
     "tests": [
@@ -344,6 +359,14 @@ export const adminTestCatalog: AdminTestCatalogEntry[] = [
       "webhook user match falls back to exact normalized payment email",
       "malformed envelope (missing data.attributes) fails validation before any handler runs",
       "duplicate delivery of the same raw body produces the same idempotency hash"
+    ]
+  },
+  {
+    "file": "tests/menu-file.test.ts",
+    "type": "unit",
+    "tests": [
+      "portable backups serialize only catalog fields and embed each photo once per source",
+      "broken files, remote photos, unknown versions, duplicate products and invalid prices cannot replace the form"
     ]
   },
   {

@@ -18,7 +18,7 @@ const rows = [
 ] as const;
 const format = (n: number | null) => n === null || n === -1 ? "Sınırsız" : n === 0 ? "Yok" : n.toLocaleString("tr-TR");
 
-export default function PricingPageClient({ available }: { available: string[] }) {
+export default function PricingPageClient({ available, transfer }: { available: string[]; transfer?:boolean }) {
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   return (
     <Frame active="pricing">
@@ -63,7 +63,9 @@ export default function PricingPageClient({ available }: { available: string[] }
                 >
                   {free ? "Ücretsiz başla" : ready ? "Planı seç" : "Bilgi al"}
                 </Link>
-                {!free && !ready && <small>Bu plan için online ödeme kapalı.</small>}
+                {transfer && plan.key==="starter" && cycle==="monthly" &&
+                  <Link className="underline underline-offset-4" href="/dashboard/abonelik">Havale ile bir ay al</Link>}
+                {!free && !ready && <small>Bu plan için kartla ödeme kapalı.</small>}
               </article>
             );
           })}

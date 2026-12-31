@@ -38,7 +38,7 @@ export async function preparePhoto(file: File) {
 // Keep drafts local. Only upload new photos once the signed-in owner saves.
 export async function publishPhotos(menu: MenuData, cache: Map<string, string>) {
   const copy = structuredClone(menu);
-  for (const item of copy.categories.flatMap((c) => c.items)) {
+  for (const item of copy.categories.flatMap((c) => [c, ...c.items])) {
     const src = item.image;
     if (!src?.startsWith("data:")) continue;
     if (!menuPhoto(src)) throw Error("Ürün görselini yeniden seçin.");

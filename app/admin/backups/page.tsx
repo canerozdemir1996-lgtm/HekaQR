@@ -20,6 +20,7 @@ type BackupRun = {
   finished_at: string;
   size_bytes: number | null;
   detail: string | null;
+  issue: string | null;
 };
 
 type Summary = {
@@ -28,6 +29,8 @@ type Summary = {
   lastRunAt: string | null;
   lastRunStatus: "success" | "failed" | null;
   stale: boolean;
+  state: "current" | "stale" | "failed" | "unverified" | "missing";
+  issue: string | null;
 };
 
 type RestoreRequest = {
@@ -61,7 +64,7 @@ const RESTORE_STATUS_LABEL: Record<string, string> = {
 };
 
 function formatBytes(n: number | null) {
-  if (!n) return "—";
+  if (n === null) return "—";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let v = n, i = 0;
   while (v >= 1024 && i < units.length - 1) { v /= 1024; i += 1; }
@@ -322,6 +325,8 @@ export default function BackupsPage() {
         setMfaActive(Boolean(mfaJson.enabled));
       }
     } catch (e) {
+      setRuns([]);
+      setSummary([]);
       setError(e instanceof Error ? e.message : "Yedekler yüklenemedi");
     } finally {
       setLoading(false);
@@ -356,7 +361,7 @@ export default function BackupsPage() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className={`text-lg font-black ${tx}`}>Sistem Yedekleri</h1>
-          <p className={`text-xs ${sub} mt-1`}>Sadece System Owner görebilir — veritabanı, depolama ve geri yükleme testi geçmişi.</p>
+          <p className={`text-xs ${sub} mt-1`}>Veritabanı, depolama ve geri yükleme raporları · Yalnızca hesap sahibi</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -393,6 +398,13 @@ export default function BackupsPage() {
         </div>
       )}
 
+      <div className={`rounded-2xl border p-4 text-sm leading-relaxed ${card} ${tx}`} role="status">
+        <strong>{loading ? "Yedek raporları yükleniyor…" : error ? "Yedek durumu alınamadı." :
+          summary.length === 3 && summary.every(row=>row.state==="current") ?
+          "Üç rapor da güncel." : "Güncel ve geri yüklenebilir bir yedek doğrulanamadı."}</strong>
+        <p className={`text-xs mt-1 ${sub}`}>Günlük veritabanı ve dosya raporları için 30 saat, geri yükleme testi için 35 gün kontrol edilir.
+          Dosya boyutu tek başına geri yükleme kanıtı değildir. Test, veritabanındaki QR kayıtlarını kontrol eder.</p>
+      </div>
       {/* Özet kartlar */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {(["db", "storage", "restore_test"] as Kind[]).map((kind) => {
@@ -408,7 +420,7 @@ export default function BackupsPage() {
                 </div>
                 {stale ? (
                   <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/10 text-amber-400 border border-amber-500/20">
-                    <AlertTriangle size={10} /> GECİKMİŞ
+                    <AlertTriangle size={10} /> {loading ? "KONTROL" : s?.state === "failed" ? "HATA" : s?.state === "unverified" ? "ŞÜPHELİ" : s?.state === "stale" ? "GECİKMİŞ" : "RAPOR YOK"}
                   </span>
                 ) : (
                   <span className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
@@ -416,8 +428,9 @@ export default function BackupsPage() {
                   </span>
                 )}
               </div>
-              <p className={`text-[11px] ${sub}`}>Son başarılı yedek</p>
-              <p className={`text-sm font-bold ${tx}`}>{formatDate(s?.lastSuccessAt ?? null)}</p>
+              <p className={`text-[11px] ${sub}`}>Son geçerli başarı raporu</p>
+              <p className={`text-sm font-bold ${tx}`}>{s?.lastSuccessAt ? formatDate(s.lastSuccessAt) : "Kayıt yok"}</p>
+              {s?.issue && <p className="text-xs text-amber-600 mt-2">{s.issue}</p>}
               {s?.lastRunStatus === "failed" && (
                 <p className="text-[11px] text-red-400 mt-2 flex items-center gap-1">
                   <XCircle size={11} /> Son çalışma başarısız oldu
@@ -501,7 +514,9 @@ export default function BackupsPage() {
                   <tr key={r.id} className={`border-t ${isDark ? "border-white/[0.06]" : "border-slate-100"}`}>
                     <td className={`px-5 py-3 font-bold ${tx}`}>{KIND_LABEL[r.kind]}</td>
                     <td className="px-5 py-3">
-                      {r.status === "success" ? (
+                      {r.issue ? (
+                        <span className="text-amber-600 text-xs font-bold">Doğrulanamadı</span>
+                      ) : r.status === "success" ? (
                         <span className="flex items-center gap-1 text-emerald-400 text-xs font-bold"><CheckCircle2 size={13} /> Başarılı</span>
                       ) : (
                         <span className="flex items-center gap-1 text-red-400 text-xs font-bold"><XCircle size={13} /> Başarısız</span>
@@ -509,7 +524,7 @@ export default function BackupsPage() {
                     </td>
                     <td className={`px-5 py-3 ${sub}`}>{formatDate(r.finished_at)}</td>
                     <td className={`px-5 py-3 ${sub}`}>{formatBytes(r.size_bytes)}</td>
-                    <td className={`px-5 py-3 ${sub} max-w-xs truncate`} title={r.detail ?? ""}>{r.detail ?? "—"}</td>
+                    <td className={`px-5 py-3 ${sub} max-w-xs truncate`} title={r.issue ?? r.detail ?? ""}>{r.issue ?? r.detail ?? "—"}</td>
                   </tr>
                 ))}
               </tbody>

@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { bakeryMenu } from "../lib/bakery-menu";
+import { readMenuFile, writeMenuFile } from "../lib/menu-file";
+
+const src="data:image/webp;base64,QUJD";
+test("portable backups serialize only catalog fields and embed each photo once per source", async()=>{
+  const menu=bakeryMenu();
+  menu.orders=[{id:"private-order"} as never];
+  menu.discounts=[{id:"d",name:"Tatlı",type:"amount",value:"10",scope:"all",active:true}];
+  menu.categories[0].items[1].image=menu.categories[0].items[0].image;
+  Object.assign(menu.categories[0].items[0],{user_id:"private-user"});
+  let reads=0;
+  const file=await writeMenuFile(menu,async()=>{reads++;return src;});
+  assert.equal(reads,5);
+  const raw=await file.text();
+  assert.doesNotMatch(raw,/private-|orders"|patisserie/);
+  const copy=readMenuFile(raw).menu;
+  assert.equal(copy.categories.length,2);
+  assert.equal(copy.categories[0].items[0].image,src);
+  assert.equal(copy.discounts[0].value,"10");
+  assert.equal(copy.tableCount,8);
+  assert.equal(copy.ordersEnabled,true);
+  assert.match(menu.categories[0].items[0].image!,/^\/patisserie/);
+});
+test("broken files, remote photos, unknown versions, duplicate products and invalid prices cannot replace the form",async()=>{
+  const file=await writeMenuFile(bakeryMenu(),async()=>src);
+  const original=JSON.parse(await file.text());
+  const read=()=>readMenuFile(JSON.stringify(original));
+  assert.throws(()=>readMenuFile("invalid"));
+  original.version=2;
+  assert.throws(read);
+  original.version=1;
+  const list=original.menu.categories[0].items;
+  list[0].image="https://example.com/photo.webp";
+  assert.throws(read);
+  list[0].image=src;
+  list[0].price="-2";
+  assert.throws(read);
+  list[0].price="8,50";
+  list[0].id=list[1].id;
+  assert.throws(read);
+});

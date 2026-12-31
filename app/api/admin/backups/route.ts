@@ -1,3 +1,4 @@
+import { evidenceIssue, summarizeBackups } from "@/lib/backup-health";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminOrOwner } from "@/lib/admin-guard";
 import { safeDbErrorMessage } from "@/lib/server/api-helpers";
@@ -12,16 +13,6 @@ type BackupRunRow = {
   finished_at: string;
   size_bytes: number | null;
   detail: string | null;
-};
-
-// Her yedek türü için "ne kadar süredir başarılı yedek alınmadı" eşiği.
-// Cron zamanlamasının (backup-db: günlük, backup-storage: günlük,
-// restore-test: aylık) biraz üzerinde — tek bir geç çalışma yanlış alarm
-// vermesin.
-const STALE_AFTER_HOURS: Record<BackupRunRow["kind"], number> = {
-  db: 30,
-  storage: 30,
-  restore_test: 24 * 35,
 };
 
 export async function GET(req: NextRequest) {
@@ -39,24 +30,9 @@ export async function GET(req: NextRequest) {
     if (error) return NextResponse.json({ error: safeDbErrorMessage(error, "admin-backups.GET") }, { status: 500 });
 
     const rows = data ?? [];
-    const now = Date.now();
-    const kinds: BackupRunRow["kind"][] = ["db", "storage", "restore_test"];
-    const summary = kinds.map((kind) => {
-      const lastSuccess = rows.find((r) => r.kind === kind && r.status === "success");
-      const last = rows.find((r) => r.kind === kind);
-      const hoursSinceSuccess = lastSuccess
-        ? (now - new Date(lastSuccess.finished_at).getTime()) / (1000 * 60 * 60)
-        : null;
-      return {
-        kind,
-        lastSuccessAt: lastSuccess?.finished_at ?? null,
-        lastRunAt: last?.finished_at ?? null,
-        lastRunStatus: last?.status ?? null,
-        stale: hoursSinceSuccess === null || hoursSinceSuccess > STALE_AFTER_HOURS[kind],
-      };
-    });
-
-    return NextResponse.json({ runs: rows, summary });
+    const summary = summarizeBackups(rows);
+    const runs = rows.map(row => ({...row, issue:evidenceIssue(row)}));
+    return NextResponse.json({ runs, summary }, {headers:{"Cache-Control":"private, no-store"}});
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     const status = msg === "Unauthorized" ? 401 : msg === "Forbidden" ? 403 : 500;

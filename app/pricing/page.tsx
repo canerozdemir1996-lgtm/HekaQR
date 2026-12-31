@@ -1,3 +1,4 @@
+import { transferConfig } from "@/lib/billing/transfer-config";
 import PricingPageClient from "@/components/pricing/PricingPageClient";
 import { buildPageMetadata } from "@/lib/seo";
 import { CHECKOUT_PLAN_KEYS, isStandardCheckoutPlanKey } from "@/lib/billing/plans";
@@ -14,5 +15,5 @@ export default function PricingPage() {
   const available = CHECKOUT_PLAN_KEYS.filter(isStandardCheckoutPlanKey).filter((plan) =>
     isLemonCheckoutConfigured(plan),
   );
-  return <PricingPageClient available={available} />;
+  return <PricingPageClient available={available} transfer={!!transferConfig()} />;
 }

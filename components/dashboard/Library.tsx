@@ -271,6 +271,7 @@ export default function Library({manageFolders = false}: {manageFolders?: boolea
         <Link href="/">Hızlı QR</Link>
         <Link href="/dashboard/bulk">Toplu QR oluştur</Link>
         {manageFolders && <Link href="/dashboard/campaigns">Kampanyalar</Link>}
+        <Link href="/dashboard/abonelik">Abonelik</Link>
         <Link href="/dashboard/settings">Ayarlar</Link>
         <Link href="/dashboard/messages">Mesajlar</Link>
         <Link href="/dashboard/reports">Taramalar</Link>

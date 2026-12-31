@@ -489,6 +489,15 @@
   justify-content: center;
   margin-top: 16px;
 }
+.transfer-wrap { max-width:740px; margin-top:24px }
+.transfer-box { overflow-wrap:anywhere }
+.transfer-box [role=alert] { color:#94321e }
+.transfer-box [role=status] { color:#214f3c }
+.transfer-detail { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px; padding:13px; background:var(--mist); border-radius:12px; font-variant-numeric:tabular-nums }
+.transfer-detail span { user-select:all }
+.transfer-box article { margin:0 }
+.transfer-box article button { margin-block:8px }
+@media(max-width:600px){ .cafe-admin.transfer-wrap { padding:0 } }
 .cafe-form {
   display: grid;
   gap: 18px;
